@@ -577,7 +577,7 @@ Mode vidéo	Video mode
 Images par seconde	Frames per second
 Le 1080p n'a 25 et 29,97 qu'en entrelacé, le 720p n'a que 50 et 59,94 : une autre cadence y est ramenée à la plus proche.	1080p has 25 and 29.97 only as interlaced, 720p has only 50 and 59.94: another frame rate is brought to the nearest one.
 Vitesse de conversion (processeur)	Conversion speed (processor)
-Son sans perte	Lossless audio
+Repli audio en LPCM	LPCM audio fallback
 Garde le son sans perte du fichier au lieu de le refaire en AC-3 : le TrueHD tel quel (avec le cœur AC-3 qu'un disque demande), le FLAC et le PCM en LPCM. Le DTS-HD est toujours copié tel quel. Prend plus de place sur le disque.	Keeps the file's lossless audio instead of re-encoding it as AC-3: TrueHD as it is (with the AC-3 core a disc requires), FLAC and PCM as LPCM. DTS-HD is always copied as it is. Takes more room on the disc.
 « Adapter au disque » garde la vidéo telle quelle tant qu'elle tient sur le support, sinon la refait au débit qui remplit le disque. « Identique à la source » copie la vidéo si elle est déjà en H.264 1080p à 23,976 / 24 / 25 i/s, sinon la refait à qualité constante.	"Fit to disc" keeps the video as it is as long as it fits on the disc, otherwise re-encodes it at the bit rate that fills the disc. "Same as source" copies the video if it is already H.264 1080p at 23.976 / 24 / 25 fps, otherwise re-encodes it at constant quality.
 
@@ -1061,7 +1061,7 @@ Conserver le Dolby Digital Plus (E-AC-3)	Keep Dolby Digital Plus (E-AC-3)
 Copie le Dolby Digital Plus à 48 kHz quand les réglages le permettent. La lecture du Dolby Digital Plus autonome sur platine reste à vérifier. Une conversion en LPCM ou AC-3 ne conserve pas les objets Atmos.	Copies 48 kHz Dolby Digital Plus when settings allow. Standalone DD+ playback on hardware players should be verified. Converting to LPCM or AC-3 drops Atmos objects.
 Normaliser le volume audio (Loudness EBU R128)	Normalize audio volume (EBU R128 Loudness)
 Applique le filtre loudnorm (-16 LUFS) lors de la conversion audio pour équilibrer le volume entre vidéos.	Applies loudnorm (-16 LUFS) during audio encoding to balance volume across videos.
-Garde les pistes Blu-ray compatibles, dont le DTS-HD et le TrueHD complet avec sa piste AC-3 de secours. Quand le son doit être décodé, BurnSmith utilise le LPCM. Cela peut prendre plus de place.	Keeps Blu-ray-compliant tracks including DTS-HD and full TrueHD with its AC-3 core. When audio must be decoded, BurnSmith uses LPCM. This may use more space.
+Quand une piste doit être réencodée, utilise le LPCM au lieu du Dolby Digital. Les pistes compatibles sont copiées en priorité.	Uses LPCM instead of Dolby Digital when a track needs re-encoding. Compatible tracks are copied first.
 HDMV : menu natif sans Java (compatibilité maximale)	HDMV: native menu without Java (maximum compatibility)
 Le menu utilise les commandes natives du Blu-ray, sans Java : lu par toutes les platines.	The menu uses native Blu-ray commands without Java: playable on every player.
 En HDMV : navigation native sans Java, avec fond animé et menu pop-up natif pris en charge. Le choix audio et sous-titres du menu principal s'applique au lancement du titre.	In HDMV: native Java-free navigation with animated background and native pop-up menu supported. Audio and subtitle selections from the main menu apply when a title starts.

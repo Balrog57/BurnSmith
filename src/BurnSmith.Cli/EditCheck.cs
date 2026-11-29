@@ -117,12 +117,14 @@ static class EditCheck
                   new DiscTitle("x", AudioDelay: new Dictionary<int, double> { [1] = 0.25, [2] = -0.5 }) is var moved && moved.AudioDelayFilter(1) == "adelay=250:all=1"
                   && moved.AudioDelayFilter(2) == "atrim=start=0.5,asetpts=PTS-STARTPTS" && moved.AudioDelayFilter(0) == "" && new DiscTitle("x").AudioDelayFilter(0) == "");
             var (hd, flac, dtsMa) = (new AudioTrack(0, "truehd", 8, "eng", "", Lossless: true, Bits: 24), new AudioTrack(1, "flac", 2, "fre", "", Lossless: true, Bits: 16), new AudioTrack(2, "dts", 6, "eng", "", Lossless: true));
-            Check("« Son sans perte »: a TrueHD is kept, FLAC becomes LPCM, a TrueHD made louder or cut too (it is decoded), DTS-HD is copied as ever; without the option, AC-3 as before",
+            Check("TrueHD and DTS-HD copy independently of the LPCM or AC-3 fallback",
                   BluRay.BdAudio(hd, new DiscTitle("x"), false, true) == "truehd" && BluRay.BdAudio(flac, new DiscTitle("x"), false, true) == "lpcm"
                   && BluRay.BdAudio(hd, new DiscTitle("x", Volume: 120), false, true) == "lpcm" && BluRay.BdAudio(hd, new DiscTitle("x", Start: 60), false, true) == "lpcm"
                   && BluRay.BdAudio(dtsMa, new DiscTitle("x"), false) == "dts" && BluRay.BdAudio(dtsMa with { SampleRate = 96000 }, new DiscTitle("x"), false) == "dts"
                   && BluRay.BdAudio(hd, new DiscTitle("x"), false) == "truehd" && BluRay.BdAudio(flac, new DiscTitle("x"), false) == "lpcm"
-                  && BluRay.BdAudio(hd, new DiscTitle("x"), false, lossless: false) == "ac3"
+                  && BluRay.BdAudio(hd, new DiscTitle("x"), false, lossless: false) == "truehd"
+                  && BluRay.BdAudio(hd, new DiscTitle("x", Volume: 120), false, lossless: false) == "ac3"
+                  && BluRay.BdAudio(flac, new DiscTitle("x"), false, lossless: false) == "ac3"
                   && BluRay.BdAudio(new AudioTrack(3, "aac", 2, "fre", ""), new DiscTitle("x"), false) == "lpcm");
             var ac3 = new AudioTrack(0, "ac3", 6, "eng", "");
             var louder = new DiscTitle("x", AudioVolume: new Dictionary<int, double> { [0] = -3, [1] = 6.5 });
@@ -134,8 +136,8 @@ static class EditCheck
             var dub = new AudioTrack(0, "eac3", 6, "fre", "doublage", File: @"C:\dub.eac3");
             var ddp = dub with { SampleRate = 48000 };
             Check("new projects preserve audio quality and Dolby Digital Plus, including defaults read from older JSON without these fields",
-                  new EncodeOptions() is { Lossless: true, CopyEac3: true }
-                  && Project.Parse("{\"Titles\":[],\"Encode\":{}}").Encode is { Lossless: true, CopyEac3: true }
+                  new EncodeOptions() is { Lossless: true, CopyEac3: true, CopyTrueHd: true }
+                  && Project.Parse("{\"Titles\":[],\"Encode\":{}}").Encode is { Lossless: true, CopyEac3: true, CopyTrueHd: true }
                   && Project.Parse("{\"Titles\":[],\"Encode\":{\"Lossless\":false,\"CopyEac3\":false}}").Encode is { Lossless: false, CopyEac3: false });
             Check("Dolby Digital Plus is copied by default, and decoded to LPCM if copy is disabled or unavailable",
                   BluRay.BdAudio(ddp, new DiscTitle("x"), false) == "eac3"
@@ -653,7 +655,8 @@ static class EditCheck
             var dtsFirst = new SourceInfo("h264", 1920, 1080, 24, "dts", 6, 600, [new(0, "dts", 6, "fre", ""), new(1, "ac3", 6, "eng", ""), new(2, "truehd", 8, "fre", "", Lossless: true)], []);
             var (compat, enc, hdmv) = Project.Compatible([new DiscTitle("x", Audio: [0, 1, 2]), new DiscTitle("x", Audio: [0, 1])], new EncodeOptions(Lossless: true, CopyEac3: true), _ => dtsFirst);
             Check("« Compatibilité maximale »: HDMV menu, no lossless sound; a DTS first gives way to a track of its language that becomes AC-3, never to another language; the slowest burn is 2x",
-                  hdmv && !enc.Lossless && !enc.CopyEac3 && string.Join(',', compat[0].KeptAudio(dtsFirst).Select(a => a.Index)) == "2,0,1" && compat[1].DefaultAudio == null
+                  hdmv && enc is { Lossless: false, CopyEac3: false, CopyTrueHd: false }
+                  && string.Join(',', compat[0].KeptAudio(dtsFirst).Select(a => a.Index)) == "2,0,1" && compat[1].DefaultAudio == null
                   && new DiscTitle("x", Audio: [1, 0]).Ac3First(dtsFirst).DefaultAudio == null && Iso.Speeds[^1] == 2);
             Check("warnings before a build: a 100 GB disc (Blu-ray 4K 93 GB usable) only; not a BD-66, a BD-50, a DVD or « Sans limite »",
                   Project.Warning("uhd", 93) != null && Project.Warning("bd", 93) != null && Project.Warning("uhd", 61) == null && Project.Warning("bd", 46.5) == null && Project.Warning("dvd", 93) == null && Project.Warning("uhd", 0) == null);

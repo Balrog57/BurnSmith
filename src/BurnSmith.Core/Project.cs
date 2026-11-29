@@ -20,11 +20,11 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
 
     /// <summary>
     /// « Compatibilité maximale » (`--max-compat`): the settings every player reads, set over the disc's own for the build — the native HDMV menu (the simple one:
-    /// still pages, no pop-up), every sound in AC-3 (« Son sans perte » off) with a Dolby Digital track first (<see cref="DiscTitle.Ac3First"/>); a burn then
+    /// still pages, no pop-up), AC-3 fallback and Dolby Digital first (<see cref="DiscTitle.Ac3First"/>); a burn then
     /// goes at the slowest speed offered (<see cref="Iso.Speeds"/>). On a DVD only the sound applies.
     /// </summary>
     public static (List<DiscTitle> Titles, EncodeOptions Encode, bool Hdmv) Compatible(IEnumerable<DiscTitle> titles, EncodeOptions encode, Func<string, SourceInfo> probe) =>
-        ([.. titles.Select(t => t.Ac3First(probe(t.Video)))], encode with { Lossless = false, CopyEac3 = false }, true);
+        ([.. titles.Select(t => t.Ac3First(probe(t.Video)))], encode with { Lossless = false, CopyEac3 = false, CopyTrueHd = false }, true);
 
     /// <summary>Known to fail on players, said before the job starts (null = nothing): a 100 GB disc (more than a BD-66 holds).</summary>
     public static string? Warning(string kind, double usableGb) =>

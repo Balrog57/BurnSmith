@@ -25,7 +25,7 @@ public sealed record BluRayJob(IReadOnlyList<DiscTitle> Titles, string OutDir, M
 /// </summary>
 public sealed record EncodeOptions(bool ForceReencode = false, int Crf = 17, string Preset = "medium", int DvdKbps = 0,
                                    int BdKbps = 0, bool FitDisc = false, bool Hd720 = false, bool? DvdPal = null, bool DvdWide = true, bool Gpu = true, double? Fps = null,
-                                   bool Lossless = true, bool CopyEac3 = true, bool NormalizeAudio = false);
+                                   bool Lossless = true, bool CopyEac3 = true, bool NormalizeAudio = false, bool CopyTrueHd = true);
 
 /// <summary>
 /// The play mode (Blu-ray menu). <see cref="StartAtFirstTitle"/>: the disc starts on the first title instead of the menu.
@@ -646,7 +646,7 @@ public static partial class BluRay
     internal static (int W, int H) VideoSize(BluRayJob job) => job.Uhd ? (3840, 2160) : job.Encode?.Hd720 == true ? (1280, 720) : (1920, 1080);
 
     /// <summary>Rough kb/s of what an audio track weighs on the disc (copied as it is, or re-encoded as AC-3 at 448 / 640).</summary>
-    static int AudioKbps(AudioTrack a, DiscTitle t, BluRayJob job) => AudioMode(a, t, job.Uhd, job.Encode?.Lossless != false, job.Encode?.CopyEac3 != false, job.Encode?.NormalizeAudio == true) switch
+    static int AudioKbps(AudioTrack a, DiscTitle t, BluRayJob job) => AudioMode(a, t, job.Uhd, job.Encode) switch
     {
         "copy" => a.Kbps > 0 ? a.Kbps : a.Codec switch { "dts" when a.Lossless => 6000, "dts" => 1536, _ => a.Channels > 2 ? 640 : 448 },
         "thd" => (a.Kbps > 0 ? a.Kbps : 4500) + 640, // with its AC-3 core
@@ -660,7 +660,7 @@ public static partial class BluRay
     static double AudioGrowthBytes(BluRayJob job, IReadOnlyList<SourceInfo> sources) =>
         job.Titles.Select((t, i) => t.KeptAudio(sources[i]).Sum(a =>
         {
-            var mode = AudioMode(a, t, job.Uhd, job.Encode?.Lossless != false, job.Encode?.CopyEac3 != false, job.Encode?.NormalizeAudio == true);
+            var mode = AudioMode(a, t, job.Uhd, job.Encode);
             var extra = a.File != null ? AudioKbps(a, t, job) : mode switch
             {
                 "thd" => a.Channels > 2 ? 640 : 448,

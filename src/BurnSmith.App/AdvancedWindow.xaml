@@ -140,8 +140,8 @@
                     ToolTip="Le 1080p n'a 25 et 29,97 qu'en entrelacé, le 720p n'a que 50 et 59,94 : une autre cadence y est ramenée à la plus proche."/>
           <TextBlock Text="Vitesse de conversion (processeur)" Style="{StaticResource Label}"/>
           <ComboBox x:Name="SpeedBox" HorizontalAlignment="Stretch"/>
-          <CheckBox x:Name="LosslessBox" Content="Son sans perte" Margin="0,12,0,0" Click="OnRefresh"
-                    ToolTip="Garde les pistes Blu-ray compatibles, dont le DTS-HD et le TrueHD complet avec sa piste AC-3 de secours. Quand le son doit être décodé, BurnSmith utilise le LPCM. Cela peut prendre plus de place."/>
+          <CheckBox x:Name="LosslessBox" Content="Repli audio en LPCM" Margin="0,12,0,0" Click="OnRefresh"
+                    ToolTip="Quand une piste doit être réencodée, utilise le LPCM au lieu du Dolby Digital. Les pistes compatibles sont copiées en priorité."/>
           <CheckBox x:Name="CopyEac3Box" Content="Conserver le Dolby Digital Plus (E-AC-3)" Margin="0,8,0,0" Click="OnRefresh"
                     ToolTip="Copie le Dolby Digital Plus à 48 kHz quand les réglages le permettent. La lecture du Dolby Digital Plus autonome sur platine reste à vérifier. Une conversion en LPCM ou AC-3 ne conserve pas les objets Atmos."/>
           <CheckBox x:Name="NormalizeAudioBox" Content="Normaliser le volume audio (Loudness EBU R128)" Margin="0,8,0,0" Click="OnRefresh"

@@ -226,6 +226,19 @@ static class BdCheck
             }
         });
 
+        Part("Blu-ray Dolby bitstream copy with video conversion", () =>
+        {
+            var source = Clip("audit-dolby.mkv", "color=s=1280x720:r=24000/1001:d=3", 48000, Fine,
+                ["-map", "1:a", "-map", "1:a", "-c:a:0", "ac3", "-c:a:1", "eac3", "-c:a:2", "truehd", "-strict", "-2"]);
+            var disc = Bd("audit-dolby-copy", [new DiscTitle(source, Audio: [0, 1, 2])], Small(reencode: true) with { Lossless = false });
+            var muxed = Stream(disc, 1);
+            var codecs = BluRay.Probe(muxed).Audio.Select(a => a.Codec).ToList();
+            string Hash(string file, string map) => Tools.Run(ffmpeg, ["-v", "error", "-i", file, "-map", map, "-c", "copy", "-f", "hash", "-"]);
+            Check("AC-3, E-AC-3 and TrueHD payloads survive video conversion with LPCM fallback off",
+                codecs.Take(3).SequenceEqual(["ac3", "eac3", "truehd"])
+                && Enumerable.Range(0, 3).All(i => Hash(source, $"0:a:{i}") == Hash(muxed, $"0:a:{i}")), string.Join(", ", codecs));
+        });
+
         Part("UHD requires HEVC Main 10 even with source quality", () =>
         {
             var source = F("audit-main8.mkv");

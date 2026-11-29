@@ -15,9 +15,8 @@ public static class Recap
         var copied = job.Titles.Select((t, i) => BluRay.CopiesVideo(job, t, sources[i], kbps)).ToList();
         var useGpu = job.Encode?.Gpu != false && (job.Uhd ? BluRay.HardwareGpuHevc.Value != BluRay.GpuVendor.None : BluRay.HasGpu);
         double Speed() => useGpu ? (job.Uhd ? 1.5 : 4) : job.Uhd ? 0.25 : 1;
-        var lossless = job.Encode?.Lossless != false;
         var normalize = job.Encode?.NormalizeAudio == true;
-        var lines = Lines(job.Titles, sources, copied, (a, t) => BluRay.BdAudio(a, t, job.Uhd, lossless, job.Encode?.CopyEac3 != false, normalize), Speed, BluRay.EstimateGB(job, sources), job.CapacityGB,
+        var lines = Lines(job.Titles, sources, copied, (a, t) => BluRay.BdAudio(a, t, job.Uhd, job.Encode), Speed, BluRay.EstimateGB(job, sources), job.CapacityGB,
                      job.Menu != null); // forced subtitles follow the sound through the menu
         if (copied.Any(c => !c) && useGpu) lines.Add($"Encodage matériel actif : {BluRay.GpuLabel}.");
         if (normalize) lines.Add("Normalisation du volume audio (Loudness EBU R128) activée.");

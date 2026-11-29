@@ -152,7 +152,7 @@ public partial class AdvancedWindow : Window
             dvd ? Encode.BdKbps : Passthrough ? 0 : ChosenRate, dvd ? Encode.FitDisc : !Passthrough && QualityBox.SelectedIndex == 0, output.Hd720,
             TvPal.IsChecked == true ? true : TvNtsc.IsChecked == true ? false : null, Narrow.IsChecked != true,
             GpuBox.IsChecked == true, dvd ? Encode.Fps : FpsBox.SelectedIndex > 0 ? Rates[FpsBox.SelectedIndex] : null,
-            LosslessBox.IsChecked == true, CopyEac3Box.IsChecked == true, NormalizeAudioBox.IsChecked == true);
+            LosslessBox.IsChecked == true, CopyEac3Box.IsChecked == true, NormalizeAudioBox.IsChecked == true, Encode.CopyTrueHd);
     }
 
     void OnQuality(object s, RoutedEventArgs e)

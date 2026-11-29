@@ -163,6 +163,11 @@ internal static class CliBuild
 
     public static int RunBuild(List<string> a)
     {
+        if (a.Count > 0 && a[0] == "bd" && Opt(a, "--quality") == "source" && a.Contains("--no-copy-eac3"))
+        {
+            Console.Error.WriteLine("--quality source : retirez --no-copy-eac3 pour conserver le Dolby Digital Plus.");
+            return 2;
+        }
         var videos = a.Select((v, i) => (v, i)).Where(x => x.v == "--video" && x.i + 1 < a.Count).Select(x => BluRay.MainClip(Path.GetFullPath(a[x.i + 1]))).ToList();
         if (a.Count == 0 || a[0] is not ("bd" or "dvd") || videos.Count == 0 || (Opt(a, "--out") ?? Opt(a, "--save-project")) is not { } outDir)
             return Usage();

@@ -61,7 +61,6 @@ public static partial class BluRay
         var planes = new List<int>(); // by subtitle track: the depth a 3D film shows it at, -1 = on the screen
         var shifts = new List<int>(); // by audio track: how many ms it starts before (-) or after the picture in the source
         var copyEac3 = job.Encode?.CopyEac3 != false;
-        var lossless = job.Encode?.Lossless != false;
         var normalize = job.Encode?.NormalizeAudio == true;
         var preparedAudioStarts = !mvc && audio.Any(a => a.Codec == "eac3")
             ? PreparedAudioStarts(prepared) : [];
@@ -108,7 +107,7 @@ public static partial class BluRay
         var tsTrack = 0;
         for (var j = 0; j < audio.Count; j++)
         {
-            var mode = AudioMode(audio[j], title, job.Uhd, lossless, copyEac3, normalize);
+            var mode = AudioMode(audio[j], title, job.Uhd, job.Encode);
             var inTs = NeedsTsAudio(mvc, audio[j], mode);
             var pidIndex = tsTrack;
             if (inTs) tsTrack++;
@@ -331,17 +330,25 @@ public static partial class BluRay
             .Select(s => (int)Math.Round(((Start(s) ?? video) - video) * 1000))];
     }
 
-    /// <summary>The codec a source audio ends up as on the disc: copied when a Blu-ray carries it and the volume stays, AC-3 otherwise; with "Son sans perte", TrueHD or LPCM.</summary>
+    /// <summary>The codec on disc. The lossless setting chooses the fallback for tracks that need conversion.</summary>
     public static string BdAudio(AudioTrack a, DiscTitle t, bool uhd, bool lossless = true, bool copyEac3 = true, bool normalize = false) =>
-        AudioMode(a, t, uhd, lossless, copyEac3, normalize) switch { "copy" => a.Codec, "thd" => "truehd", "lpcm" => "lpcm", _ => "ac3" };
+        BdAudio(a, t, uhd, new EncodeOptions(Lossless: lossless, CopyEac3: copyEac3, NormalizeAudio: normalize));
+
+    internal static string BdAudio(AudioTrack a, DiscTitle t, bool uhd, EncodeOptions? enc) =>
+        AudioMode(a, t, uhd, enc) switch { "copy" => a.Codec, "thd" => "truehd", "lpcm" => "lpcm", _ => "ac3" };
 
     /// <summary>
     /// Copies compatible streams, carries TrueHD with companion AC-3 and uses LPCM when audio has to be decoded in quality mode.
     /// </summary>
-    static string AudioMode(AudioTrack a, DiscTitle t, bool uhd, bool lossless, bool copyEac3, bool normalize = false) =>
-        CopiesAudio(a, t, uhd, copyEac3, normalize) ? "copy" : !lossless ? "ac3"
+    static string AudioMode(AudioTrack a, DiscTitle t, bool uhd, EncodeOptions? enc)
+    {
+        var normalize = enc?.NormalizeAudio == true;
+        if (CopiesAudio(a, t, uhd, enc?.CopyEac3 != false, normalize)) return "copy";
         // 48 kHz only: tsMuxeR counts a TrueHD's samples against the core's 1536 at 48 kHz
-        : !normalize && a.Codec == "truehd" && a.SampleRate == 48000 && t.Volume == 100 && t.AudioVolumeFilter(a.Index) == "" && t.Start == 0 && t.Gaps.Count == 0 ? "thd" : "lpcm";
+        if (enc?.CopyTrueHd != false && !normalize && a.Codec == "truehd" && a.SampleRate == 48000
+            && t.Volume == 100 && t.AudioVolumeFilter(a.Index) == "" && t.Start == 0 && t.Gaps.Count == 0) return "thd";
+        return enc?.Lossless != false ? "lpcm" : "ac3";
+    }
 
     /// <summary>A lossless track's file beside prepared.ts: tsMuxeR reads neither TrueHD nor LPCM out of ffmpeg's transport stream.</summary>
     static string AudioFile(string prepared, int track, string kind) => Path.ChangeExtension(prepared, $".a{track}.{kind}");
@@ -463,7 +470,7 @@ public static partial class BluRay
         args.AddRange(["-i", title.Video]);
         double? audioStart = videoOk && job.Uhd && title.Start > 0 && audio.Any(a => a.File != null) ? KeyFrameBefore(title.Video, title.Start) : null;
         var maps = title.AudioMaps(audio, args, span, audioStart); // a sound file added to the video is one more input
-        var modes = audio.Select(a => AudioMode(a, title, job.Uhd, enc.Lossless, enc.CopyEac3, enc.NormalizeAudio)).ToArray();
+        var modes = audio.Select(a => AudioMode(a, title, job.Uhd, enc)).ToArray();
         if (!noVideo) args.AddRange(["-map", "0:v:0"]);
         for (var j = 0; j < audio.Count; j++)
             if (NeedsTsAudio(noVideo, audio[j], modes[j])) args.AddRange(["-map", maps[j]]);
@@ -540,16 +547,16 @@ public static partial class BluRay
         var tsOut = 0;
         for (var j = 0; j < audio.Count; j++)
         {
-            if (title.AudioVolumeFilter(audio[j].Index) is { Length: > 0 } louder && AudioMode(audio[j], title with { AudioVolume = null }, job.Uhd, enc.Lossless, enc.CopyEac3, enc.NormalizeAudio) is var kept && kept != modes[j])
-                log($"{title.DisplayName}: {audio[j].Name}: {louder}, so the track is made again as {BdAudio(audio[j], title, job.Uhd, enc.Lossless, enc.CopyEac3, enc.NormalizeAudio)} instead of {(kept == "copy" ? "copied" : "kept as TrueHD")}");
-            if (audio[j].Codec == "eac3" && !CopiesAudio(audio[j], title, job.Uhd, enc.CopyEac3, enc.NormalizeAudio))
+            if (title.AudioVolumeFilter(audio[j].Index) is { Length: > 0 } louder && AudioMode(audio[j], title with { AudioVolume = null }, job.Uhd, enc) is var kept && kept != modes[j])
+                log($"{title.DisplayName}: {audio[j].Name}: {louder}, so the track is made again as {BdAudio(audio[j], title, job.Uhd, enc)} instead of {(kept == "copy" ? "copied" : "kept as TrueHD")}");
+            if (audio[j].Codec == "eac3" && modes[j] != "copy")
             {
                 var fallback = enc.Lossless ? "LPCM" : "AC-3 48 kHz";
                 log($"{title.DisplayName} : {audio[j].Name}, Dolby Digital Plus (copie désactivée ou incompatible avec les réglages) converti en {fallback}. Les éventuels objets Atmos ne sont pas conservés.");
             }
             if (!NeedsTsAudio(noVideo, audio[j], modes[j])) continue;
             var outIdx = tsOut++;
-            if (CopiesAudio(audio[j], title, job.Uhd, enc.CopyEac3, enc.NormalizeAudio))
+            if (modes[j] == "copy")
             {
                 var filter = OverlapDrop;
                 if (title.Gaps.Count > 0)
@@ -569,7 +576,7 @@ public static partial class BluRay
             }
         }
         args.AddRange(["-sn", "-dn", output]);
-        // "Son sans perte": TrueHD + AC-3 core or LPCM .w64 written directly without duplicating unused AC-3 in prepared.ts
+        // TrueHD + AC-3 core or LPCM .w64 written directly without duplicating unused AC-3 in prepared.ts
         for (var j = 0; j < audio.Count; j++)
         {
             var (a, mode) = (audio[j], modes[j]);
