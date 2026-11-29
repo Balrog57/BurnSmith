@@ -420,20 +420,18 @@ public partial class MainWindow
 
     async void OnStart(object s, RoutedEventArgs e)
     {
-        if (titles.Count == 0) { MessageBox.Show(this, "Ajoutez d'abord une vidéo.", "BurnSmith"); return; }
-        if (StillLoadingDesign()) return;
+        if (busy || CapacityBox.SelectedItem is not Output cap) return;
+        if (OutputBlocker(cap) is { } blocker) { MessageBox.Show(this, blocker, "BurnSmith"); return; }
+        if (MenuCheck.IsChecked == true && StillLoadingDesign()) return;
         var outDir = OutBox.Text.Trim();
-        if (outDir.Length == 0) { MessageBox.Show(this, "Choisissez un dossier de sortie.", "BurnSmith"); return; }
-        var cap = (Output)CapacityBox.SelectedItem;
         var enc = encode with { Hd720 = cap.Hd720 && kind == "bd" };
         var play = playback;
         var hdmv = hdmvMenu;
         var label = volume;
         var drive = DriveBox.SelectedItem as Imapi.Drive;
         var speed = Iso.Speeds[Math.Max(0, SpeedBox.SelectedIndex)];
-        var burn = BurnCheck.IsChecked == true && drive != null;
+        var burn = BurnCheck.IsChecked == true;
         var (verify, eject) = (VerifyCheck.IsChecked, EjectCheck.IsChecked);
-        if (burn && cap.Unlimited) { MessageBox.Show(this, "« Sans limite » ne se grave pas : choisissez la taille du disque à graver, ou décochez la gravure.", "BurnSmith"); return; }
         if (burn && !await DiscBigEnough(drive!, cap.Usable, "le projet")) return;
         // what is known to fail on players, said before the job starts (the PS5 note: with the burn of a Blu-ray, and in the log)
         if (Project.Warning(kind, cap.Usable) is { } warning && MessageBox.Show(this, warning, "BurnSmith", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;

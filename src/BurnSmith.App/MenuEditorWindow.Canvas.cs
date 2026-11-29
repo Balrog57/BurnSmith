@@ -571,7 +571,7 @@ public partial class MenuEditorWindow
             e.Handled = true;
             return;
         }
-        if (Remote(e.Key)) e.Handled = true;
+        if (Previewing && Remote(e.Key)) e.Handled = true;
     }
 
     void NudgeSelection(int dx, int dy)

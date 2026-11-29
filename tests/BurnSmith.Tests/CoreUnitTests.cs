@@ -616,6 +616,22 @@ public sealed class CoreUnitTests
         Assert.True(act.Length > 200);
     }
 
+    [Theory]
+    [InlineData("Film minimal", TemplateGroup.Film)]
+    [InlineData("Papier", TemplateGroup.Film)]
+    [InlineData("standard (4-3)", TemplateGroup.Film)]
+    [InlineData("Série minimal", TemplateGroup.Series)]
+    [InlineData("UHD Streaming V2", TemplateGroup.Series)]
+    [InlineData("Ma serie personnelle", TemplateGroup.Series)]
+    [InlineData("UHD Birthday1", TemplateGroup.Event)]
+    [InlineData("wedding (4-3)", TemplateGroup.Event)]
+    [InlineData("Autumn 16-9", TemplateGroup.Event)]
+    [InlineData("Evenement du club", TemplateGroup.Event)]
+    public void TemplateUsage_MapsNamesToGalleryGroups(string name, TemplateGroup expected)
+    {
+        Assert.Equal(expected, TemplateUsage.GalleryGroup(name));
+    }
+
     [Fact]
     public void Templates_FolderAutonomousLifecycle_SaveRenameDuplicateDelete()
     {

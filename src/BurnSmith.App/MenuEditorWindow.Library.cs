@@ -86,12 +86,13 @@ public partial class MenuEditorWindow
 
     void OnStageDragOver(object s, DragEventArgs e)
     {
-        e.Effects = dragging is Element or ButtonCard ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = Customizing && dragging is (Element or ButtonCard) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     void OnStageDrop(object s, DragEventArgs e)
     {
+        if (!Customizing) return;
         var at = e.GetPosition(StageCanvas);
         switch (dragging)
         {
@@ -188,15 +189,6 @@ public partial class MenuEditorWindow
         if (!stripSync && PageStrip.SelectedItem is Slide slide) GoTo(slide.Id);
     }
 
-    /// <summary>Applying a template changes the look but keeps the user's texts.</summary>
-    void OnPick(object s, SelectionChangedEventArgs e)
-    {
-        var t = ((ListBox)s).SelectedItem switch { TemplateCatalog.Found f => f.Design, MenuDesign m => m, _ => null };
-        if (t == null) return;
-        working.TakeLook(t);
-        Rebind();
-    }
-
     void Step(int by)
     {
         if (shot == null || IsPreviewingPopup) return;
@@ -208,18 +200,19 @@ public partial class MenuEditorWindow
     void OnPrev(object s, RoutedEventArgs e) => Step(-1);
     void OnNext(object s, RoutedEventArgs e) => Step(1);
 
-    // ---------------------------------------------------------------- the five steps
+    // ---------------------------------------------------------------- the three steps
     // Yuhan's one window (the page always in place) laid out as TMPGEnc's stages: the bar picks the panel on the right
 
     static readonly string[] Hints =
     [
-        "Cliquez un modèle : il habille le menu ; vos textes, vos vidéos et vos réglages restent.",
-        "Modifiez le titre, le fond, la musique et la présentation, ou cliquez un élément sur la page pour le déplacer et le régler (Suppr le retire, flèches : déplacement, Maj : pas fin).",
+        "Choisissez une vignette pour afficher le modèle avec vos vidéos.",
+        "Cliquez un élément pour le régler, déplacez-le avec les flèches ou retirez-le avec Suppr.",
         "Flèches et Entrée du clavier, ou la télécommande à droite : le menu se parcourt comme sur le disque.",
     ];
 
     /// <summary>The step on show is the last one: the page as the disc shows it, nothing to grab on it.</summary>
     bool Previewing => Props.SelectedIndex == Hints.Length - 1;
+    bool Customizing => Props.SelectedIndex == 1;
 
     string? drawerKind; // "bg" | "btn" | "layers" | null
 
@@ -278,11 +271,17 @@ public partial class MenuEditorWindow
         if (StepBar.Children[step] is RadioButton bar && bar.IsChecked != true) { bar.IsChecked = true; return; } // comes back here through OnStep
         Props.SelectedIndex = step;
         Hint.Text = Loc.T(Hints[step]);
-        BackStep.IsEnabled = step > 0;
-        NextStep.IsEnabled = step < Hints.Length - 1;
-        if (step != 1) drawerKind = null;
+        BackStep.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BackStep.Content = Loc.T(step == 1 ? "◂ Modèle" : "◂ Personnaliser");
+        NextStep.Visibility = Previewing ? Visibility.Collapsed : Visibility.Visible;
+        NextStep.Content = Loc.T(step == 0 ? "Personnaliser ▸" : "Tester le menu ▸");
+        ApplyMenu.IsDefault = Previewing;
+        ApplyMenu.Style = (Style)FindResource(Previewing ? "Primary" : typeof(Button));
+        EditToolbar.Visibility = Customizing ? Visibility.Visible : Visibility.Collapsed;
+        SafeToggle.Visibility = step == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (!Customizing) drawerKind = null;
         ShowRightPanel();
-        if (Previewing && HasSelection) SelectElem(null); else DrawStage();
+        if (!Customizing && HasSelection) SelectElem(null); else DrawStage();
         if (Previewing) Stage.Focus(); // the keyboard's arrows walk the menu at once
     }
 
@@ -291,85 +290,6 @@ public partial class MenuEditorWindow
 
     /// <summary>The disc's behaviour (« Lecture du disque », also in Paramètres avancés): given by the main window, read back by it after OK.</summary>
     public PlaybackOptions Playback { get; set; } = new();
-
-    // ---------------------------------------------------------------- the templates, one family at a time
-    const string AllFamilies = "*", Mine = "+", Recent = "~";
-    List<TemplateCatalog.Found> catalog = [];
-    string? family;
-
-    /// <summary>The screen shape the gallery shows the templates for: a template with a 16:9 and a 4:3 version shows the chosen one.</summary>
-    bool narrow;
-
-    /// <summary>The gallery as shown: the templates of the chosen shape only (a name without « 4-3 » is a 16:9 one).</summary>
-    List<TemplateCatalog.Found> Shown => [.. catalog.Where(f => TemplateShape.IsNarrow(f.Design.Name) == narrow)];
-
-    /// <summary>One chip per use of the templates (Film, Série…, Original), « Tous » before and « Mes modèles » after; the use of the menu's own template is the one open.</summary>
-    void FillFamilies(List<TemplateCatalog.Found> usable)
-    {
-        catalog = usable;
-        narrow = TemplateShape.IsNarrow(working.Name);
-        (narrow ? Shape43 : Shape169).IsChecked = true;
-        var shown = Shown;
-        var names = TemplateUsage.All.Where(u => shown.Any(f => f.Usage == u)).ToList();
-        var own = TemplateUsage.Of(working.Name);
-        var recent = Recents().Count;
-        if (family is null || (family != AllFamilies && family != Mine && !(family == Recent && recent > 0) && !names.Contains(family)))
-            family = names.Contains(own) ? own : names.FirstOrDefault() ?? AllFamilies;
-        Families.Children.Clear();
-        foreach (var name in (recent > 0 ? names.Prepend(Recent) : names).Prepend(AllFamilies).Append(Mine))
-        {
-            var chip = new RadioButton
-            {
-                Content = name == AllFamilies ? $"Tous ({shown.Count})" : name == Mine ? "Mes modèles" : name == Recent ? $"Récemment utilisés ({recent})" : $"{name} ({shown.Count(f => f.Usage == name)})",
-                GroupName = "family", Style = (Style)FindResource("Step"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 6), IsChecked = name == family,
-            };
-            chip.Checked += (_, _) => { family = name; ShowFamily(); };
-            Families.Children.Add(chip);
-        }
-        ShowFamily();
-    }
-
-    void ShowFamily()
-    {
-        MinePanel.Visibility = family == Mine ? Visibility.Visible : Visibility.Collapsed;
-        BuiltInList.Visibility = family == Mine ? Visibility.Collapsed : Visibility.Visible;
-        var search = SearchBox.Text;
-        // a search looks through every template, whatever the group open; favourites first everywhere, the recent ones in the order used
-        BuiltInList.ItemsSource = family == Recent && search.Trim().Length == 0 ? Recents()
-            : TemplatePicks.Sorted(Shown.Where(f => search.Trim().Length > 0 ? TemplatePicks.Matches(f, search) : family == AllFamilies || f.Usage == family)).ToList();
-    }
-
-    /// <summary>The last templates used (OK of this window) that the gallery shows, the latest first.</summary>
-    List<TemplateCatalog.Found> Recents()
-    {
-        var shown = Shown;
-        return [.. TemplatePicks.Recent().Select(n => shown.FirstOrDefault(f => f.Label.Equals(n, StringComparison.OrdinalIgnoreCase))).OfType<TemplateCatalog.Found>()];
-    }
-
-    void OnSearch(object s, TextChangedEventArgs e)
-    {
-        if (family == Mine && SearchBox.Text.Trim().Length > 0) foreach (var chip in Families.Children.OfType<RadioButton>()) chip.IsChecked = chip == Families.Children[0]; // « Mes modèles » has no thumbnails to search: « Tous »
-        ShowFamily();
-    }
-
-    void OnStar(object s, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)s).DataContext is not TemplateCatalog.Found f) return;
-        TemplatePicks.Star(f.Design.Name, !f.Favorite);
-        ShowFamily(); // the item is redrawn with its star, and moves to the top or back
-    }
-
-    /// <summary>16:9 or 4:3: the gallery shows that version of each template, and the menu's own template takes it when it has one.</summary>
-    void OnShape(object s, RoutedEventArgs e)
-    {
-        if (Shape43.IsChecked == narrow) return; // set by FillFamilies, not chosen
-        narrow = Shape43.IsChecked == true;
-        ShowFamily();
-        var twin = TemplateShape.Pick(working, narrow, catalog.Select(f => f.Design));
-        if (twin == working) return;
-        working.TakeLook(twin);
-        Rebind();
-    }
 
     /// <summary>The remote's keys: the arrows go to the neighbour button, Enter does what the disc would.</summary>
     bool Remote(System.Windows.Input.Key key)
@@ -703,84 +623,12 @@ public partial class MenuEditorWindow
         Rebind();
     }
 
-    void RefreshMineList()
-    {
-        CustomList.ItemsSource = Templates.Entries();
-        MineRenameBtn.IsEnabled = MineDupBtn.IsEnabled = MineDelBtn.IsEnabled = CustomList.SelectedItem is Templates.UserTemplate;
-    }
-
-    void OnPickMine(object s, SelectionChangedEventArgs e)
-    {
-        MineRenameBtn.IsEnabled = MineDupBtn.IsEnabled = MineDelBtn.IsEnabled = CustomList.SelectedItem is Templates.UserTemplate;
-        if (CustomList.SelectedItem is not Templates.UserTemplate u) return;
-        working.TakeLook(u.Design);
-        Rebind();
-    }
-
-    void OnQuickBlank(object s, RoutedEventArgs e)
-    {
-        var blank = BuiltInTemplates.Blank(working.Title);
-        working.TakeLook(blank);
-        Rebind();
-        ShowStep(1);
-    }
-
-    void OnQuickTemplate(object s, RoutedEventArgs e)
-    {
-        if (s is not FrameworkElement { Tag: string name } || TemplateCatalog.Find(name) is not { } tpl) return;
-        working.TakeLook(tpl);
-        Rebind();
-    }
-
-    void OnMineRename(object s, RoutedEventArgs e)
-    {
-        if (CustomList.SelectedItem is not Templates.UserTemplate u) return;
-        var next = Prompt.Ask(this, "Renommer le modèle", u.Name)?.Trim();
-        if (string.IsNullOrEmpty(next) || next == u.Name) return;
-        try { Templates.Rename(u.Name, next); RefreshMineList(); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { MessageBox.Show(this, ex.Message, "BurnSmith"); }
-    }
-
-    void OnMineDuplicate(object s, RoutedEventArgs e)
-    {
-        if (CustomList.SelectedItem is not Templates.UserTemplate u) return;
-        var copy = Prompt.Ask(this, "Nom de la copie", u.Name + " (copie)")?.Trim();
-        if (string.IsNullOrEmpty(copy)) return;
-        try { Templates.Duplicate(u.Name, copy); RefreshMineList(); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { MessageBox.Show(this, ex.Message, "BurnSmith"); }
-    }
-
-    void OnMineDelete(object s, RoutedEventArgs e)
-    {
-        if (CustomList.SelectedItem is not Templates.UserTemplate u) return;
-        if (MessageBox.Show(this, $"Supprimer définitivement le modèle « {u.Name} » ?", "BurnSmith", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        try { Templates.Delete(u.Name); RefreshMineList(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { MessageBox.Show(this, ex.Message, "BurnSmith"); }
-    }
-
-    void OnSave(object s, RoutedEventArgs e)
-    {
-        var name = Prompt.Ask(this, "Enregistrer le modèle", working.Name)?.Trim();
-        if (string.IsNullOrEmpty(name)) return;
-        working.Name = name;
-        try
-        {
-            Templates.Save(working);
-            RefreshMineList();
-            Rebind();
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            MessageBox.Show(this, ex.Message, "BurnSmith");
-        }
-    }
-
     void OnOk(object s, RoutedEventArgs e)
     {
         if (error != null) { MessageBox.Show(this, "Corrigez d'abord l'erreur de l'aperçu :\n" + error, "BurnSmith"); return; }
         Playback = PlaybackOptions.FromMode(Math.Max(0, PlayModeBox.SelectedIndex), Playback.Rewind) with
             { AutoStartSeconds = Playback.AutoStartSeconds, RememberPosition = Playback.RememberPosition };
-        if (catalog.Any(f => f.Design.Name == working.Name)) TemplatePicks.Used(working.Name); // « Récemment utilisés »: the template this menu went out with
+        if (gallery.Any(t => t.Design.Name == working.Name)) TemplatePicks.Used(working.Name);
         DialogResult = true;
     }
 }

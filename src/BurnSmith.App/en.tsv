@@ -1179,6 +1179,52 @@ Film minimal	Minimal movie
 Modèle épuré pour un film	Clean minimal movie template
 Série minimal	Minimal series
 Modèle épuré pour une saison / série	Clean minimal series template
+Modèle actif	Current template
+Tous	All
+Film	Film
+Série	Series
+Événement	Event
+Effacer la recherche	Clear search
+Chercher par nom ou par thème dans la catégorie sélectionnée	Search by name or theme within the selected category
+Galerie de modèles	Template gallery
+Aucun modèle trouvé.	No templates found.
+Gérer ce modèle personnel	Manage this saved template
+Choisissez une vignette pour afficher le modèle avec vos vidéos.	Choose a thumbnail to see the template with your videos.
+Cliquez un élément pour le régler, déplacez-le avec les flèches ou retirez-le avec Suppr.	Click an item to edit it, use the arrow keys to move it, or press Delete to remove it.
+Appliquez le menu, puis choisissez Image ISO et activez Disque d’essai. Vous pourrez ouvrir l’ISO dans VLC ou la graver sur un disque réinscriptible.	Apply the menu, then choose ISO image and turn on Trial disc. You can open the ISO in VLC or burn it to a rewritable disc.
+◂ Modèle	◂ Template
+◂ Personnaliser	◂ Customize
+Personnaliser ▸	Customize ▸
+Tester le menu ▸	Test menu ▸
+Appliquer le menu	Apply menu
+Ajoute le menu à la galerie pour le réutiliser sur d'autres disques	Adds the menu to the gallery to reuse on other discs
+Modifier le menu…	Edit menu…
++ Ajouter des vidéos…	+ Add videos…
+Glissez vos vidéos ici	Drop your videos here
+Films ou épisodes dans leur ordre de lecture	Movies or episodes in playback order
+Inclure un menu	Include a menu
+Personnaliser le menu…	Customize menu…
+Un menu est nécessaire quand le disque contient plusieurs titres.	A menu is required for a disc with multiple titles.
+Format et capacité	Format and capacity
+Capacité du disque	Disc capacity
+Que voulez-vous obtenir ?	What do you want to create?
+Dossier	Folder
+Image ISO	ISO image
+Disque gravé	Burned disc
+Disque gravé et ISO	Burned disc and ISO
+Dossier de sortie	Output folder
+Parcourir…	Browse…
+Créer le dossier	Create folder
+Créer l’image ISO	Create ISO image
+Graver le disque	Burn disc
+Graver et créer l’ISO	Burn disc and create ISO
+Disque d’essai	Trial disc
+Graveur et outils de gravure	Burner and disc tools
+Recherche des graveurs…	Looking for burners…
+Graver une image…	Burn an image…
+Effacer un disque…	Erase a disc…
+Le chemin du dossier de sortie est invalide.	The output folder path is invalid.
+Choisissez une capacité de disque pour graver.	Choose a disc capacity to burn.
 Renommer…	Rename…
 Dupliquer…	Duplicate…
 Convertir cette page en composition libre	Convert this page to free layout

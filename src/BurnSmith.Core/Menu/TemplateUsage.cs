@@ -2,9 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace BurnSmith.Core.Menu;
 
+public enum TemplateGroup { All, Film, Series, Event }
+
 /// <summary>
-/// What a template is for (Film, Série, Anniversaire…), read from its name: the gallery groups templates this way, not by the program they came from,
-/// since every template makes a DVD, a Blu-ray and a 4K menu alike. A name that says nothing goes to <see cref="Original"/>.
+/// Detailed usage inferred from a template's name, retained for searches and the command line.
 /// </summary>
 public static class TemplateUsage
 {
@@ -26,7 +27,7 @@ public static class TemplateUsage
         ("École et travail", ["business", "education", "tableau noir"]),
     ];
 
-    /// <summary>The usages in the gallery's order, <see cref="Original"/> last.</summary>
+    /// <summary>All detailed usages, with <see cref="Original"/> last.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Map.Select(m => m.Usage), Original];
 
     public static string Of(string name)
@@ -36,6 +37,16 @@ public static class TemplateUsage
             if (words.Any(n.Contains)) return usage;
         return Original;
     }
+
+    /// <summary>The gallery's three groups. General-purpose designs go with films.</summary>
+    public static TemplateGroup GalleryGroup(string name) => Of(name) switch
+    {
+        "Série" => TemplateGroup.Series,
+        Original when TemplatePicks.Contains(name, "série") => TemplateGroup.Series,
+        Original when TemplatePicks.Contains(name, "événement") || TemplatePicks.Contains(name, "event") => TemplateGroup.Event,
+        "Film" or Original => TemplateGroup.Film,
+        _ => TemplateGroup.Event,
+    };
 }
 
 /// <summary>

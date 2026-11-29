@@ -55,6 +55,14 @@
       <Setter Property="Opacity" Value="0.6"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
+    <Style x:Key="SectionHeading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="17"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="FieldLabel" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Opacity" Value="0.76"/>
+    </Style>
     <!-- same proportions as the header of the list: the name and the two track columns share what is left, the others are fixed -->
     <DataTemplate x:Key="FileRow">
       <Grid Height="42" Background="Transparent" AllowDrop="True" Drop="OnRowDrop">
@@ -76,7 +84,8 @@
           <Button Style="{StaticResource IconBtn}" Content="&#xE768;" ToolTip="Prévisualisation (lecteur par défaut)" Click="OnRowPlay"/>
           <!-- the pencil: the whole video edit; the scissors: cutting on the video itself -->
           <Button Style="{StaticResource IconBtn}" Content="&#xE70F;" ToolTip="Montage vidéo : nom dans le menu, découpe, volume, chapitres" Click="OnRowEdit"/>
-          <Button Style="{StaticResource IconBtn}" Content="&#xE8C6;" ToolTip="Coupe : garder seulement une partie de la vidéo" Click="OnRowCut"/>          <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Supprimer le titre de la liste" Click="OnRowRemove"/>
+          <Button Style="{StaticResource IconBtn}" Content="&#xE8C6;" ToolTip="Coupe : garder seulement une partie de la vidéo" Click="OnRowCut"/>
+          <Button Style="{StaticResource IconBtn}" Content="&#xE74D;" ToolTip="Supprimer le titre de la liste" Click="OnRowRemove"/>
           <Button Style="{StaticResource IconBtn}" Content="&#xE712;" ToolTip="Plus : bonus, vidéo de début" Click="OnRowMore"/>
         </StackPanel>
       </Grid>
@@ -93,7 +102,7 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <!-- title bar: the logo, then the disc tools (burn an image, erase) and the project buttons -->
+      <!-- Project commands and actions on the finished disc -->
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <!-- the project: open, save, undo, redo (Ctrl+O, Ctrl+S, Ctrl+Z, Ctrl+Y) -->
@@ -119,29 +128,6 @@
           </Button>
           <Button x:Name="NavigationButton" Visibility="Collapsed" Click="OnDiscNavigation" Padding="10,8" Margin="0,0,8,0"
                   Content="Navigation" ToolTip="Afficher dans le journal les parcours et les pistes du menu BD-J fabriqué."/>
-          <Button x:Name="BurnButton" IsEnabled="False" Click="OnBurnIso" Padding="14,8" Margin="0,0,8,0" ToolTip="Grave une image ISO existante sur le disque du graveur choisi">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE958;" Margin="0,0,8,0" VerticalAlignment="Center"/>
-              <TextBlock Text="Graver une image"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="EraseButton" IsEnabled="False" Click="OnErase" Padding="14,8" Margin="0,0,16,0" ToolTip="Efface un disque réinscriptible (BD-RE, DVD±RW)">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE894;" Margin="0,0,8,0" VerticalAlignment="Center"/>
-              <TextBlock Text="Effacer un disque"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="ModeButton" Style="{StaticResource Primary}" Padding="18,8" Margin="0,0,8,0" Click="OnModeClick" ToolTip="Type de disque">
-            <Button.ContextMenu>
-              <ContextMenu Placement="Bottom" FontFamily="Segoe UI">
-                <MenuItem Header="Blu-ray" Tag="bd" Click="OnMode"/>
-                <MenuItem Header="Blu-ray 4K" Tag="uhd" Click="OnMode"/>
-                <MenuItem Header="DVD" Tag="dvd" Click="OnMode"/>
-              </ContextMenu>
-            </Button.ContextMenu>
-            <TextBlock><Run x:Name="ModeText" Text="Blu-ray"/><Run Text="   ▾"/></TextBlock>
-          </Button>
-          <Button Content="+  Ajouter une source" Padding="18,8" Click="OnOpen"/>
         </StackPanel>
         <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="10" Background="{StaticResource PrimaryBrush}" VerticalAlignment="Center">
           <TextBlock Text="&#xE7C3;" FontFamily="{StaticResource Icons}" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -152,125 +138,90 @@
         </StackPanel>
       </DockPanel>
 
-      <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0">
-        <Grid>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-          </Grid.RowDefinitions>
-          <!-- 3-step guided indicator -->
-          <UniformGrid Columns="3" Margin="0,0,0,14">
-            <Button x:Name="Step1Btn" Content="1 · Vidéos" Click="OnOpen" Margin="0,0,8,0" Padding="10,6"
-                    ToolTip="Ajoutez une ou plusieurs vidéos (film, épisodes d'une série, bonus)"/>
-            <Button x:Name="Step2Btn" Content="2 · Menu" Click="OnEditMenu" Margin="0,0,8,0" Padding="10,6"
-                    ToolTip="Choisissez le modèle, le titre, le fond et testez la télécommande"/>
-            <Button x:Name="Step3Btn" Content="3 · Sortie" Click="OnStep3Click" Padding="10,6"
-                    ToolTip="Choisissez le format de sortie (dossier, ISO ou gravure) puis cliquez Démarrer"/>
-          </UniformGrid>
-        <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="30"/>
-            <ColumnDefinition Width="240"/>
-          </Grid.ColumnDefinitions>
+      <Grid Grid.Row="1" Margin="0,14,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="292"/>
+        </Grid.ColumnDefinitions>
 
-          <!-- the project: poster, title, size, everyday settings -->
-          <StackPanel Width="180" Margin="0,0,16,0">
-            <Border Width="180" Height="101" Background="{StaticResource BgBrush}" CornerRadius="8" ClipToBounds="True" HorizontalAlignment="Left">
-              <Image x:Name="Poster" Stretch="UniformToFill"/>
-            </Border>
-            <TextBlock x:Name="ProjectTitle" FontSize="15" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap"/>
-            <TextBlock x:Name="ProjectInfo" Opacity="0.6" Margin="0,2,0,0" TextWrapping="Wrap"/>
-            <TextBlock Text="Mode de lecture" Style="{StaticResource Head}" Margin="0,14,0,4"/>
-            <ComboBox x:Name="QuickPlayModeBox" SelectionChanged="OnQuickPlayMode" HorizontalAlignment="Stretch" FontSize="12"
-                      ToolTip="Comportement à l'insertion du disque et à la fin d'un titre">
-              <ComboBoxItem Content="Menu puis tout lire"/>
-              <ComboBoxItem Content="Lire dès l'insertion"/>
-              <ComboBoxItem Content="Retour au menu"/>
-            </ComboBox>
-            <TextBlock Text="Chapitres auto" Style="{StaticResource Head}" Margin="0,10,0,4"/>
-            <ComboBox x:Name="QuickChapterBox" SelectionChanged="OnQuickChapter" HorizontalAlignment="Stretch" FontSize="12" ItemStringFormat="{}{0} min"
-                      ToolTip="Intervalle des chapitres automatiques (si la vidéo n'en a pas)"/>
-          </StackPanel>
-
-          <!-- the videos: fits the width of the window, no side scrolling (a long list scrolls down) -->
-          <Grid Grid.Column="1">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" MinWidth="90"/>
-                <ColumnDefinition Width="64"/>
-                <ColumnDefinition x:Name="HdrHeaderCol" Width="84"/>
-                <ColumnDefinition Width="1.2*" MinWidth="100"/>
-                <ColumnDefinition Width="1.2*" MinWidth="100"/>
-                <ColumnDefinition Width="154"/>
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="Nom" Style="{StaticResource Head}"/>
-              <Border Grid.Column="1" Style="{StaticResource Col}"><TextBlock Text="Durée" Style="{StaticResource Head}"/></Border>
-              <Border x:Name="HdrHeaderBorder" Grid.Column="2" Style="{StaticResource Col}"><TextBlock Text="HDR" Style="{StaticResource Head}"/></Border>
-              <Border Grid.Column="3" Style="{StaticResource Col}"><TextBlock Text="Audio" Style="{StaticResource Head}"/></Border>
-              <Border Grid.Column="4" Style="{StaticResource Col}"><TextBlock Text="Sous-titres" Style="{StaticResource Head}"/></Border>
-            </Grid>
-            <ItemsControl x:Name="TitleList" ItemTemplate="{StaticResource FileRow}"/>
+        <Border Style="{StaticResource Card}" Margin="0,0,14,0">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+              <Button x:Name="AddVideosButton" DockPanel.Dock="Right" Content="+ Ajouter des vidéos…" Click="OnOpen" Margin="12,0,0,0"/>
+              <TextBlock Text="1 · Vidéos" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
             </DockPanel>
-            </ScrollViewer>
-            <StackPanel x:Name="NoSource" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <TextBlock Text="Glissez ici une ou plusieurs vidéos (pour une série : tous les épisodes)." Opacity="0.6" TextWrapping="Wrap" TextAlignment="Center" Margin="20,0"/>
-              <Button Content="+  Ajouter une source" Click="OnOpen" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="18,8"/>
-            </StackPanel>
-          </Grid>
-
-          <TextBlock Grid.Column="2" Text="&#xE72A;" FontFamily="{StaticResource Icons}" FontSize="26" Opacity="0.5"
-                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-
-          <!-- the output: disc, size, menu, advanced; the menu picture is the part that shrinks when the window is low -->
-          <Border Grid.Column="3" Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14">
+            <DockPanel x:Name="SourceSummary" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed">
+              <Border DockPanel.Dock="Left" Width="80" Height="45" Background="{StaticResource InsetBrush}" CornerRadius="5" ClipToBounds="True" Margin="0,0,10,0">
+                <Image x:Name="Poster" Stretch="UniformToFill"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="ProjectTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="ProjectInfo" Style="{StaticResource Head}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DockPanel>
+            <WrapPanel x:Name="VideoOptions" DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="Collapsed">
+              <TextBlock Text="Mode de lecture" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox x:Name="QuickPlayModeBox" SelectionChanged="OnQuickPlayMode" MinWidth="162" FontSize="12" Margin="0,0,16,0"
+                        AutomationProperties.Name="Mode de lecture" ToolTip="Comportement à l'insertion du disque et à la fin d'un titre">
+                <ComboBoxItem Content="Menu puis tout lire"/>
+                <ComboBoxItem Content="Lire dès l'insertion"/>
+                <ComboBoxItem Content="Retour au menu"/>
+              </ComboBox>
+              <TextBlock Text="Chapitres auto" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox x:Name="QuickChapterBox" SelectionChanged="OnQuickChapter" MinWidth="66" FontSize="12" ItemStringFormat="{}{0} min"
+                        AutomationProperties.Name="Chapitres auto" ToolTip="Intervalle des chapitres automatiques (si la vidéo n'en a pas)"/>
+            </WrapPanel>
             <Grid>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-              </Grid.RowDefinitions>
-              <StackPanel>
-                <TextBlock Text="Sortie" Style="{StaticResource Head}"/>
-                <ComboBox x:Name="CapacityBox" HorizontalAlignment="Stretch" Margin="0,4,0,0" SelectionChanged="OnChanged"/>
-                <TextBlock x:Name="CapText" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                <ProgressBar x:Name="CapBar" Height="8" Maximum="100" Margin="0,6,0,0"/>
-                <Border x:Name="SplitSuggestPanel" Visibility="Collapsed" Background="{StaticResource AccentTintBrush}" BorderBrush="{StaticResource OutlineBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
-                  <StackPanel>
-                    <TextBlock x:Name="SplitSuggestText" FontSize="12" TextWrapping="Wrap"/>
-                    <Button Content="Répartir manuellement…" Click="OnSplitSeason" HorizontalAlignment="Stretch" Margin="0,8,0,0" Padding="10,5" FontSize="12"/>
-                  </StackPanel>
-                </Border>
-                <CheckBox x:Name="CompatCheck" Content="Compatibilité maximale" Margin="0,12,0,0"
-                          ToolTip="Ce que toutes les platines lisent : le menu simple (HDMV, pages fixes, sans menu pop-up, pas encore essayé sur une vraie platine) au lieu du menu Java, le son en Dolby Digital (AC-3) avec une piste AC-3 en premier, et la gravure à 2x."/>
-                <Separator Margin="0,14"/>
-              </StackPanel>
-              <StackPanel Grid.Row="1">
-                <DockPanel>
-                  <CheckBox x:Name="MenuCheck" DockPanel.Dock="Right" Content="Menu" IsChecked="True" Checked="OnMenuToggle" Unchecked="OnMenuToggle" MinWidth="0"/>
-                  <TextBlock Text="Menu du disque" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                </DockPanel>
-                <TextBlock x:Name="MenuName" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
-              </StackPanel>
-              <Viewbox Grid.Row="2" Margin="0,6,0,0" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top">
-                <Border Width="160" Height="90" Background="{StaticResource BgBrush}" CornerRadius="8" ClipToBounds="True">
-                  <Image x:Name="MenuThumb" Stretch="UniformToFill"/>
-                </Border>
-              </Viewbox>
-              <StackPanel Grid.Row="3">
-                <Button x:Name="MenuButton" Content="Paramètres de menu" Click="OnEditMenu" HorizontalAlignment="Stretch" Margin="0,8,0,0"/>
-                <Button Content="Paramètres avancés" Click="OnAdvanced" HorizontalAlignment="Stretch" Margin="0,8,0,0"/>
-              </StackPanel>
+              <DockPanel x:Name="SourceTable" Visibility="Collapsed">
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" MinWidth="90"/>
+                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition x:Name="HdrHeaderCol" Width="84"/>
+                    <ColumnDefinition Width="1.2*" MinWidth="100"/>
+                    <ColumnDefinition Width="1.2*" MinWidth="100"/>
+                    <ColumnDefinition Width="154"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="Nom" Style="{StaticResource Head}"/>
+                  <Border Grid.Column="1" Style="{StaticResource Col}"><TextBlock Text="Durée" Style="{StaticResource Head}"/></Border>
+                  <Border x:Name="HdrHeaderBorder" Grid.Column="2" Style="{StaticResource Col}"><TextBlock Text="HDR" Style="{StaticResource Head}"/></Border>
+                  <Border Grid.Column="3" Style="{StaticResource Col}"><TextBlock Text="Audio" Style="{StaticResource Head}"/></Border>
+                  <Border Grid.Column="4" Style="{StaticResource Col}"><TextBlock Text="Sous-titres" Style="{StaticResource Head}"/></Border>
+                </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="TitleList" ItemTemplate="{StaticResource FileRow}"/>
+                </ScrollViewer>
+              </DockPanel>
+              <Border x:Name="NoSource" Background="{StaticResource InsetBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="10">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18">
+                  <TextBlock Text="&#xE8B2;" FontFamily="{StaticResource Icons}" FontSize="26" Opacity="0.65" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                  <TextBlock Text="Glissez vos vidéos ici" FontSize="17" FontWeight="SemiBold" TextAlignment="Center"/>
+                  <TextBlock Text="Films ou épisodes dans leur ordre de lecture" Style="{StaticResource FieldLabel}" TextAlignment="Center" Margin="0,5,0,0"/>
+                </StackPanel>
+              </Border>
             </Grid>
-          </Border>
-        </Grid>
-        </Grid>
-      </Border>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="1" Style="{StaticResource Card}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top">
+              <TextBlock Text="2 · Menu" Style="{StaticResource SectionHeading}"/>
+              <CheckBox x:Name="MenuCheck" Content="Inclure un menu" IsChecked="True" Checked="OnMenuToggle" Unchecked="OnMenuToggle"
+                        Margin="0,10,0,0" ToolTipService.ShowOnDisabled="True"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+              <TextBlock x:Name="MenuName" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+              <Button x:Name="MenuButton" Content="Personnaliser le menu…" Click="OnEditMenu" HorizontalAlignment="Stretch"/>
+            </StackPanel>
+            <Viewbox Margin="0,12,0,0" StretchDirection="DownOnly" HorizontalAlignment="Stretch">
+              <Border Width="248" Height="139.5" Background="{StaticResource InsetBrush}" CornerRadius="8" ClipToBounds="True">
+                <Image x:Name="MenuThumb" Stretch="UniformToFill"/>
+              </Border>
+            </Viewbox>
+          </DockPanel>
+        </Border>
+      </Grid>
 
       <Grid x:Name="ProgressPanel" Grid.Row="2" Margin="0,14,0,0" Visibility="Collapsed">
         <Grid.ColumnDefinitions>
@@ -289,66 +240,119 @@
                 ToolTip="Arrête après l'étape en cours ; pendant l'écriture du disque, la gravure s'arrête aussitôt"/>
       </Grid>
 
-      <Grid Grid.Row="3" Margin="0,16,0,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="Enregistrer vers :" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0.75"/>
-        <TextBox x:Name="OutBox" Grid.Column="1" VerticalAlignment="Center" PreviewTextInput="OnOutTyped" TextChanged="OnOutChanged"
-                 ToolTip="Dossier du disque : BDMV (ou VIDEO_TS) y est créé"/>
-        <TextBlock x:Name="FreeText" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.6"/>
-        <Button Grid.Column="3" Style="{StaticResource IconBtn}" Content="&#xE8B7;" Margin="6,0,0,0" Width="38" Height="34" Click="OnBrowseOut" ToolTip="Choisir le dossier"/>
-        <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
-          <ToggleButton x:Name="TrialCheck" Content="Essai" Padding="14,8" Margin="0,0,8,0"
-                        ToolTip="Disque d'essai : cinq minutes de chaque vidéo, un passage à chaque chapitre. Le menu est complet et le disque est prêt en quelques minutes, dans un dossier à part (son nom finit par _essai), pour le vérifier dans VLC avant la vraie fabrication."/>
-          <ComboBox x:Name="OutputModeBox" MinWidth="168" VerticalAlignment="Center" SelectionChanged="OnOutputModeChanged"
-                    AutomationProperties.Name="Que voulez-vous obtenir ?" ToolTip="Que voulez-vous obtenir à la fin : un dossier BDMV/VIDEO_TS, une image ISO ou un disque gravé ?">
-            <ComboBoxItem Content="Obtenir : Dossier"/>
-            <ComboBoxItem Content="Obtenir : Image ISO"/>
-            <ComboBoxItem Content="Obtenir : Disque gravé"/>
-            <ComboBoxItem Content="Obtenir : Gravé + ISO"/>
-          </ComboBox>
-          <ToggleButton x:Name="IsoCheck" Visibility="Collapsed"/>
+      <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0">
+        <StackPanel>
+          <TextBlock Text="3 · Sortie" Style="{StaticResource SectionHeading}" Margin="0,0,0,10"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="322"/>
+              <ColumnDefinition Width="195"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,12,0">
+              <TextBlock Text="Format et capacité" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Button x:Name="ModeButton" HorizontalAlignment="Stretch" Padding="10,6" Margin="0,0,6,0" Click="OnModeClick"
+                        ToolTip="Type de disque" AutomationProperties.Name="Type de disque">
+                  <Button.ContextMenu>
+                    <ContextMenu Placement="Top" FontFamily="Segoe UI">
+                      <MenuItem Header="Blu-ray" Tag="bd" Click="OnMode"/>
+                      <MenuItem Header="Blu-ray 4K" Tag="uhd" Click="OnMode"/>
+                      <MenuItem Header="DVD" Tag="dvd" Click="OnMode"/>
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <TextBlock><Run x:Name="ModeText" Text="Blu-ray"/><Run Text="  ▾"/></TextBlock>
+                </Button>
+                <ComboBox x:Name="CapacityBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="OnChanged" AutomationProperties.Name="Capacité du disque"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,12,0">
+              <TextBlock Text="Que voulez-vous obtenir ?" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/>
+              <ComboBox x:Name="OutputModeBox" HorizontalAlignment="Stretch" SelectionChanged="OnOutputModeChanged"
+                        AutomationProperties.Name="Que voulez-vous obtenir ?">
+                <ComboBoxItem Content="Dossier"/>
+                <ComboBoxItem Content="Image ISO"/>
+                <ComboBoxItem Content="Disque gravé"/>
+                <ComboBoxItem Content="Disque gravé et ISO"/>
+              </ComboBox>
+              <ToggleButton x:Name="IsoCheck" Visibility="Collapsed"/>
+              <ToggleButton x:Name="BurnCheck" Visibility="Collapsed"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,0,12,0">
+              <TextBlock Text="Dossier de sortie" Style="{StaticResource FieldLabel}" Margin="0,0,0,5"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="6,0,0,0" Padding="8,4" Click="OnBrowseOut"/>
+                <TextBox x:Name="OutBox" TextChanged="OnOutChanged" AutomationProperties.Name="Dossier de sortie"
+                         ToolTip="Dossier du disque : BDMV (ou VIDEO_TS) y est créé"/>
+              </DockPanel>
+            </StackPanel>
+            <Button x:Name="StartButton" Grid.Column="3" Style="{StaticResource Primary}" Content="Créer le dossier"
+                    VerticalAlignment="Bottom" MinWidth="172" Padding="14,8" FontWeight="SemiBold" ToolTipService.ShowOnDisabled="True" Click="OnStart"/>
+          </Grid>
+          <DockPanel Margin="0,6,0,0">
+            <TextBlock x:Name="OutputStatus" DockPanel.Dock="Right" Foreground="{StaticResource AccentHoverBrush}" Margin="12,0,0,0"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="OutputEstimate" DockPanel.Dock="Left" Width="310" Visibility="Collapsed">
+              <TextBlock x:Name="CapText" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"/>
+              <ProgressBar x:Name="CapBar" Height="5" Maximum="100" Margin="0,4,0,0"/>
+            </StackPanel>
+            <TextBlock x:Name="FreeText" Style="{StaticResource FieldLabel}" Margin="12,0,0,0"/>
+          </DockPanel>
+          <Border x:Name="SplitSuggestPanel" Visibility="Collapsed" Background="{StaticResource AccentTintBrush}" BorderBrush="{StaticResource OutlineBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Répartir manuellement…" Click="OnSplitSeason" Padding="10,5" Margin="8,0,0,0"/>
+              <TextBlock x:Name="SplitSuggestText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </DockPanel>
+          </Border>
+          <WrapPanel Margin="0,8,0,0">
+            <ToggleButton x:Name="TrialCheck" Content="Disque d’essai" Padding="10,5" Margin="0,0,8,0"
+                          ToolTip="Disque d'essai : cinq minutes de chaque vidéo, un passage à chaque chapitre. Le menu est complet et le disque est prêt en quelques minutes, dans un dossier à part (son nom finit par _essai), pour le vérifier dans VLC avant la vraie fabrication."/>
+            <Button Content="Paramètres avancés" Click="OnAdvanced" Padding="10,5" Margin="0,0,8,0"/>
+            <CheckBox x:Name="CompatCheck" Content="Compatibilité maximale" VerticalAlignment="Center"
+                      ToolTip="Ce que toutes les platines lisent : le menu simple (HDMV, pages fixes, sans menu pop-up, pas encore essayé sur une vraie platine) au lieu du menu Java, le son en Dolby Digital (AC-3) avec une piste AC-3 en premier, et la gravure à 2x."/>
+          </WrapPanel>
+          <Expander x:Name="BurnTools" Header="Graveur et outils de gravure" Margin="0,8,0,0">
+            <WrapPanel Margin="0,6,0,0">
+              <TextBlock Text="Graveur" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <ComboBox x:Name="DriveBox" MinWidth="120" Margin="0,0,0,0" VerticalAlignment="Center" ToolTip="Graveur" DropDownOpened="OnDrivesOpened">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" ToolTip="{Binding Name, Mode=OneWay}">
+                      <TextBlock Text="{Binding Letter, Mode=OneWay}"/>
+                      <TextBlock Text="{Binding State, Mode=OneWay}" Margin="8,0,0,0"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <ComboBox x:Name="SpeedBox" Margin="6,0,0,0" VerticalAlignment="Center" SelectedIndex="0" AutomationProperties.Name="Vitesse de gravure"
+                        ToolTip="Vitesse de gravure. Plus lent est souvent plus sûr pour un DVD lu sur une vieille platine. Une vitesse que le disque n'offre pas laisse le choix au graveur.">
+                <ComboBoxItem Content="Vitesse max"/>
+                <ComboBoxItem Content="8x"/>
+                <ComboBoxItem Content="6x"/>
+                <ComboBoxItem Content="4x"/>
+                <ComboBoxItem Content="2x"/>
+              </ComboBox>
+              <Button x:Name="BurnOptionsButton" Style="{StaticResource IconBtn}" Content="&#xE713;" Width="34" Height="34" Margin="4,0,0,0" Click="OnBurnOptionsClick"
+                      AutomationProperties.Name="Options de gravure" ToolTip="Options de gravure : vérifier le disque après la gravure, l'éjecter à la fin">
+                <Button.ContextMenu>
+                  <ContextMenu Placement="Top" FontFamily="Segoe UI">
+                    <MenuItem x:Name="VerifyCheck" Header="Vérifier le disque après la gravure" IsCheckable="True" IsChecked="True" StaysOpenOnClick="True" Click="OnBurnOption"/>
+                    <MenuItem x:Name="EjectCheck" Header="Éjecter le disque à la fin" IsCheckable="True" StaysOpenOnClick="True" Click="OnBurnOption"/>
+                  </ContextMenu>
+                </Button.ContextMenu>
+              </Button>
+              <TextBlock x:Name="DriveStatus" Text="Recherche des graveurs…" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              <Button x:Name="BurnButton" Content="Graver une image…" IsEnabled="False" Click="OnBurnIso" Margin="12,0,0,0"
+                      ToolTip="Grave une image ISO existante sur le disque du graveur choisi"/>
+              <Button x:Name="EraseButton" Content="Effacer un disque…" IsEnabled="False" Click="OnErase" Margin="6,0,0,0"
+                      ToolTip="Efface un disque réinscriptible (BD-RE, DVD±RW)"/>
+            </WrapPanel>
+          </Expander>
         </StackPanel>
-        <StackPanel Grid.Column="5" Orientation="Horizontal" Margin="6,0,0,0">
-          <ToggleButton x:Name="BurnCheck" Visibility="Collapsed" IsEnabled="False"/>
-          <ComboBox x:Name="DriveBox" MinWidth="120" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Graveur" DropDownOpened="OnDrivesOpened">
-            <ComboBox.ItemTemplate>
-              <DataTemplate>
-                <StackPanel Orientation="Horizontal" ToolTip="{Binding Name, Mode=OneWay}">
-                  <TextBlock Text="{Binding Letter, Mode=OneWay}"/>
-                  <TextBlock Text="{Binding State, Mode=OneWay}" Margin="8,0,0,0"/>
-                </StackPanel>
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <ComboBox x:Name="SpeedBox" Margin="6,0,0,0" VerticalAlignment="Center" SelectedIndex="0" AutomationProperties.Name="Vitesse de gravure"
-                    ToolTip="Vitesse de gravure. Plus lent est souvent plus sûr pour un DVD lu sur une vieille platine. Une vitesse que le disque n'offre pas laisse le choix au graveur.">
-            <ComboBoxItem Content="Vitesse max"/>
-            <ComboBoxItem Content="8x"/>
-            <ComboBoxItem Content="6x"/>
-            <ComboBoxItem Content="4x"/>
-            <ComboBoxItem Content="2x"/>
-          </ComboBox>
-          <Button x:Name="BurnOptionsButton" Style="{StaticResource IconBtn}" Content="&#xE713;" Width="34" Height="34" Margin="4,0,0,0" Click="OnBurnOptionsClick"
-                  AutomationProperties.Name="Options de gravure" ToolTip="Options de gravure : vérifier le disque après la gravure, l'éjecter à la fin">
-            <Button.ContextMenu>
-              <ContextMenu Placement="Top" FontFamily="Segoe UI">
-                <MenuItem x:Name="VerifyCheck" Header="Vérifier le disque après la gravure" IsCheckable="True" IsChecked="True" StaysOpenOnClick="True" Click="OnBurnOption"/>
-                <MenuItem x:Name="EjectCheck" Header="Éjecter le disque à la fin" IsCheckable="True" StaysOpenOnClick="True" Click="OnBurnOption"/>
-              </ContextMenu>
-            </Button.ContextMenu>
-          </Button>
-        </StackPanel>
-        <Button x:Name="StartButton" Style="{StaticResource Primary}" Grid.Column="6" Content="Démarrer" Margin="16,0,0,0"
-                MinWidth="150" Padding="24,10" FontSize="16" FontWeight="SemiBold" ToolTipService.ShowOnDisabled="True" Click="OnStart"/>
-      </Grid>
+      </Border>
 
       <Expander x:Name="LogExpander" Grid.Row="4" Header="Journal" Margin="0,10,0,0">
         <DockPanel>

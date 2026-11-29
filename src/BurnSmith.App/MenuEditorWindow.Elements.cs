@@ -19,7 +19,7 @@ public partial class MenuEditorWindow
     void OnStageMouse(object s, System.Windows.Input.MouseButtonEventArgs e)
     {
         Stage.Focus();
-        if (!Previewing && e.ChangedButton == System.Windows.Input.MouseButton.Left && (e.OriginalSource as FrameworkElement)?.Tag as string != "element")
+        if (Customizing && e.ChangedButton == System.Windows.Input.MouseButton.Left && (e.OriginalSource as FrameworkElement)?.Tag as string != "element")
         {
             lassoStart = lassoEnd = e.GetPosition(StageCanvas);
             StageCanvas.CaptureMouse();

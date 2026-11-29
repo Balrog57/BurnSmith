@@ -58,8 +58,8 @@ public partial class MenuEditorWindow : Window
     public void ScrollProps(double? to = null)
     {
         UpdateLayout();
-        var panel = ElementInspectorPanel.Visibility == Visibility.Visible ? ElementInspectorPanel
-            : MenuSettingsPanel.Visibility == Visibility.Visible ? MenuSettingsPanel
+        var panel = Customizing
+            ? ElementInspectorPanel.Visibility == Visibility.Visible ? ElementInspectorPanel : MenuSettingsPanel
             : Props.SelectedContent as ScrollViewer;
         if (panel == null) return;
         if (to is { } y) panel.ScrollToVerticalOffset(y); else panel.ScrollToEnd();
@@ -108,8 +108,9 @@ public partial class MenuEditorWindow : Window
         RowsBox.ItemsSource = new[] { 1, 2, 3, 4 };
         working = design.Clone();
         this.content = baseContent = content;
+        narrow = TemplateShape.IsNarrow(working.Name);
+        (narrow ? Shape43 : Shape169).IsChecked = true;
         LoadCatalog();
-        RefreshMineList();
         Props.DataContext = working;
         InitElements();
 
@@ -213,6 +214,7 @@ public partial class MenuEditorWindow : Window
 
     void Rebind()
     {
+        SyncTemplateSelection();
         Props.DataContext = null;
         Props.DataContext = working;
         Look.IsEnabled = GridLook.IsEnabled = working.TemplateDir == null;
@@ -305,7 +307,8 @@ public partial class MenuEditorWindow : Window
     void LoadCatalog()
     {
         var (usable, skipped) = TemplateCatalog.Scan();
-        FillFamilies(usable);
+        catalog = usable;
+        LoadGallery();
         LoadBackgrounds((usable, skipped));
         LoadButtons((usable, skipped));
         _ = FillThumbnails(usable);
@@ -408,7 +411,8 @@ public partial class MenuEditorWindow : Window
     async Task FillThumbnails(List<TemplateCatalog.Found> usable)
     {
         if (!await Task.Run(() => TemplateCatalog.RenderThumbnails(usable))) return;
-        FillFamilies(TemplateCatalog.Scan().Usable);
+        catalog = TemplateCatalog.Scan().Usable;
+        LoadGallery();
     }
 
     /// <summary>
@@ -428,7 +432,6 @@ public partial class MenuEditorWindow : Window
         {
             var result = await Task.Run(() => TemplatePack.ConvertAll(line => ((IProgress<string>)progress).Report(line)));
             LoadCatalog();
-            RefreshMineList();
             ConvertNote.Text = $"{result.Converted} converti(s), {result.Skipped} déjà présent(s), {result.Failed} échec(s) — dossier Documents\\BurnSmith\\Templates\\converted";
             if (result.Failed > 0)
                 MessageBox.Show(this, string.Join(Environment.NewLine, result.Messages.Take(10)), "Modèles non convertis");
@@ -586,8 +589,9 @@ public partial class MenuEditorWindow : Window
         StageCanvas.Children.Clear();
         if (current == null || currentImages == null) return;
         StageCanvas.Children.Add(new System.Windows.Controls.Image { Source = currentImages.Background, Width = MenuBuilder.W, Height = MenuBuilder.H });
-        var stateMap = previewState == "active" ? currentImages.Activated : currentImages.Focus;
-        if (previewState != "normal" && current.Buttons.FirstOrDefault(b => b.Id == focusId) is { } selected && stateMap.TryGetValue(selected.Id, out var frame))
+        var state = Customizing ? previewState : "focus";
+        var stateMap = state == "active" ? currentImages.Activated : currentImages.Focus;
+        if (state != "normal" && current.Buttons.FirstOrDefault(b => b.Id == focusId) is { } selected && stateMap.TryGetValue(selected.Id, out var frame))
         {
             var box = MenuRenderer.FocusBox(selected);
             var image = new System.Windows.Controls.Image { Source = frame, Width = box.W, Height = box.H, IsHitTestVisible = false };
@@ -621,8 +625,11 @@ public partial class MenuEditorWindow : Window
             if (SafeToggle.IsChecked == true) DrawSafe();
             return;
         }
-        if (SafeToggle.IsChecked == true) DrawSafe();
-        DrawEditableCanvas();
+        if (Customizing)
+        {
+            if (SafeToggle.IsChecked == true) DrawSafe();
+            DrawEditableCanvas();
+        }
     }
 
 }

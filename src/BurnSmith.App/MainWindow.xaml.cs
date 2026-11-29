@@ -114,7 +114,7 @@ public partial class MainWindow : Window
     PlaybackOptions playback = new(); // menu, a picked video followed by the next ones, back to the menu after the last (as the studios' series discs)
     bool hdmvMenu; // Blu-ray: the menu as native HDMV navigation instead of the BD-J program (Paramètres avancés)
     string? previewFrame, previewFor;
-    bool labelEdited, outEdited, busy, refreshingDrives;
+    bool labelEdited, outEdited, syncingOutput, busy, refreshingDrives;
     int thumbVersion;
     CancellationTokenSource? cancel;
     volatile bool writing; // a burn or an erase is under way: stopping it can ruin the disc
@@ -245,8 +245,10 @@ public partial class MainWindow : Window
                 DriveBox.ItemsSource = drives;
                 DriveBox.SelectedIndex = drives.Count > 0 ? Math.Max(0, drives.FindIndex(d => d.Letter == chosen)) : -1;
             }
-            BurnButton.IsEnabled = EraseButton.IsEnabled = BurnCheck.IsEnabled = drives.Count > 0;
-            if (drives.Count == 0) BurnCheck.IsChecked = false;
+            BurnButton.IsEnabled = EraseButton.IsEnabled = DriveBox.IsEnabled = drives.Count > 0;
+            DriveStatus.Text = drives.Count == 0 ? Loc.T("Aucun graveur détecté.") : "";
+            DriveStatus.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateOutputAction();
         }
         // logged, not shown: this runs at every activation of the window, and a box would bring it back as soon as it is closed
         catch (Exception e) when (e is not OutOfMemoryException) { AppFiles.LogError("Lecteurs de disque", e); }
@@ -359,22 +361,23 @@ public partial class MainWindow : Window
 
     void SyncOutput()
     {
-        if (!outEdited)
-            OutBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BurnSmith", volume);
+        if (outEdited) return;
+        syncingOutput = true;
+        try { OutBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BurnSmith", volume); }
+        finally { syncingOutput = false; }
     }
-
-    void OnOutTyped(object s, TextCompositionEventArgs e) => outEdited = true;
 
     void OnOutChanged(object s, TextChangedEventArgs e)
     {
         if (FreeText == null) return; // fires while the window is being built
+        if (!syncingOutput) outEdited = true;
         try
         {
             var root = Path.GetPathRoot(Path.GetFullPath(OutBox.Text));
             FreeText.Text = root == null ? "" : $"Espace libre : {new DriveInfo(root).AvailableFreeSpace / 1e9:0} Go";
         }
         catch (Exception) { FreeText.Text = ""; } // a path being typed
-        Update();
+        UpdateOutputAction();
     }
 
     void OnModeClick(object s, RoutedEventArgs e)
@@ -441,7 +444,6 @@ public partial class MainWindow : Window
 
     void OnMenuToggle(object s, RoutedEventArgs e) => UpdateMenuState();
 
-    /// <summary>Several videos can only be chosen from a menu, and a series menu lists episodes instead of chapters.</summary>
     /// <summary>More than one video to choose from; the start video plays by itself and is not one of them.</summary>
     static bool NeedsMenu(IEnumerable<DiscTitle> list) => list.Count(t => !t.Intro) > 1;
 
@@ -451,6 +453,7 @@ public partial class MainWindow : Window
         var series = NeedsMenu(titles.Select(t => t.ToDisc()));
         if (series) MenuCheck.IsChecked = true;
         MenuCheck.IsEnabled = !series;
+        MenuCheck.ToolTip = series ? Loc.T("Un menu est nécessaire quand le disque contient plusieurs titres.") : null;
         MenuButton.IsEnabled = MenuCheck.IsChecked == true;
         MenuThumb.Opacity = MenuCheck.IsChecked == true ? 1 : 0.25;
     }
@@ -488,21 +491,43 @@ public partial class MainWindow : Window
     {
         if (syncingQuick || OutputModeBox.SelectedIndex < 0) return;
         var idx = OutputModeBox.SelectedIndex;
-        if (idx >= 2 && !BurnCheck.IsEnabled)
-        {
-            Warn("Aucun graveur détecté : choisissez Dossier ou Image ISO.");
-            SyncQuickSettings();
-            return;
-        }
         IsoCheck.IsChecked = idx is 1 or 3;
         BurnCheck.IsChecked = idx is 2 or 3;
+        BurnTools.IsExpanded = BurnCheck.IsChecked == true;
+        if (BurnTools.IsExpanded) RefreshDrives();
+        UpdateOutputAction();
         Remember();
     }
 
-    void OnStep3Click(object s, RoutedEventArgs e)
+    string? OutputBlocker(Output cap)
     {
-        OutBox.Focus();
-        OutBox.SelectAll();
+        if (titles.Count == 0) return "Ajoutez d'abord une vidéo.";
+        var folder = OutBox.Text.Trim();
+        if (folder.Length == 0) return "Choisissez un dossier de sortie.";
+        try { Path.GetFullPath(folder); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return "Le chemin du dossier de sortie est invalide."; }
+        if (titles.Any(t => !File.Exists(t.Path))) return "Une vidéo source est introuvable.";
+        if (BurnCheck.IsChecked != true) return null;
+        if (DriveBox.SelectedItem is not Imapi.Drive) return "Aucun graveur détecté.";
+        return cap.Unlimited ? "Choisissez une capacité de disque pour graver." : null;
+    }
+
+    void UpdateOutputAction()
+    {
+        if (StartButton == null || CapacityBox.SelectedItem is not Output cap) return;
+        var burn = BurnCheck.IsChecked == true;
+        var iso = IsoCheck.IsChecked == true;
+        StartButton.Content = Loc.T((burn, iso) switch
+        {
+            (true, true) => "Graver et créer l’ISO",
+            (true, false) => "Graver le disque",
+            (false, true) => "Créer l’image ISO",
+            _ => "Créer le dossier",
+        });
+        var blocker = OutputBlocker(cap);
+        StartButton.IsEnabled = !busy && blocker == null;
+        StartButton.ToolTip = Loc.T(blocker);
+        OutputStatus.Text = titles.Count > 0 ? Loc.T(blocker) : "";
     }
 
     void Update()
@@ -511,23 +536,10 @@ public partial class MainWindow : Window
         var hdrWidth = kind == "dvd" ? new GridLength(0) : new GridLength(84);
         foreach (var t in titles) if (t.HdrColWidth != hdrWidth) { t.HdrColWidth = hdrWidth; t.Refresh(); }
         var hasVideos = titles.Count > 0;
-        var hasOut = !string.IsNullOrWhiteSpace(OutBox?.Text);
-        if (Step1Btn != null)
-        {
-            Step1Btn.Style = (Style)FindResource(!hasVideos ? "Primary" : typeof(Button));
-            Step2Btn.Style = (Style)FindResource(typeof(Button));
-            Step3Btn.Style = (Style)FindResource(hasVideos ? "Primary" : typeof(Button));
-        }
-        if (StartButton != null && !busy)
-        {
-            var blocker = !hasVideos ? "Ajoutez d'abord une vidéo."
-                : !hasOut ? "Choisissez un dossier de sortie."
-                : titles.Any(t => !File.Exists(t.Path)) ? "Une vidéo source est introuvable."
-                : null;
-            StartButton.IsEnabled = blocker == null;
-            StartButton.ToolTip = Loc.T(blocker ?? "Lancer la création du disque");
-        }
+        AddVideosButton.Style = (Style)FindResource(hasVideos ? typeof(Button) : "Primary");
+        OutputEstimate.Visibility = hasVideos ? Visibility.Visible : Visibility.Collapsed;
         SyncQuickSettings();
+        UpdateOutputAction();
         var est = 0.0;
         var note = "";
         if (titles.Count > 0)

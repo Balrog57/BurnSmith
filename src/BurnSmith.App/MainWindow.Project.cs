@@ -433,7 +433,9 @@ public partial class MainWindow
 
     void AfterTitlesChanged()
     {
-        NoSource.Visibility = titles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var hasSources = titles.Count > 0;
+        NoSource.Visibility = hasSources ? Visibility.Collapsed : Visibility.Visible;
+        SourceTable.Visibility = SourceSummary.Visibility = VideoOptions.Visibility = hasSources ? Visibility.Visible : Visibility.Collapsed;
         if (titles.Count == 0) { previewFrame = previewFor = null; Poster.Source = null; }
         else
         {
