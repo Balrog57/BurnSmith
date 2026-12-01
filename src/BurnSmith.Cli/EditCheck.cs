@@ -427,13 +427,21 @@ static class EditCheck
             var rootPci = Sector(vts, pages[0], 8) * 2048 + 0x2D; // its first navigation pack holds the buttons
             var rootButtons = Enumerable.Range(0, menuVob[rootPci + 0x71]).Select(i => Hex(menuVob, rootPci + 0x8E + 18 * i + 10)).ToList();
     
-            Check("Settings after a start video: first play sets audio 1 and the default subtitle (g2, g3), and only then jumps to the start video, title 2",
-                  Pre(vmg, U32(vmg, 0x84)) == "7100000100000000 7100000200010000 7100000300010000 7100000404000000 7100000500000000 3002000000020000");
+            Check("Settings after a start video: first play sets audio 1 and the default subtitle (g2, g3), clears the title route (g8), then jumps to title 2",
+                  Pre(vmg, U32(vmg, 0x84)) == "7100000100000000 7100000200010000 7100000300010000 7100000404000000 7100000500000000 7100000800000000 3002000000020000");
             Check("Settings after a start video: its end shows the default subtitle (stream 0), then calls the menu just as the film's end does",
                   Post(vts, introPgc) == $"51000000C0000000 {Post(vts, filmPgc)}");
+            // Button 2 sets g15 and enters the post commands. Follow the branch for g14 == 2
+            // to its destination, which depends on the commands for the other buttons.
+            var rootPost = Post(vts, pages[0]).Split(' ');
+            var settingsBranch = rootPost.FirstOrDefault(cmd => cmd.StartsWith("00A1000E000200", StringComparison.Ordinal));
+            var settingsLine = settingsBranch == null ? 0 : Convert.ToInt32(settingsBranch[^2..], 16);
+            string[] settingsCommands = ["6100000600020000", "7500000600400000", "6300000600030000",
+                "20A4000600400002", "20A4000600410003", "20A4000600800004", "20A4000600810005", "2004000000000002"];
             Check("Settings after a start video: the root's button computes g6 = 64 g2 + g3 and picks one of the 4 settings pages, the disc's first state (65) being page 3",
-                  pages.Count == 5 && rootButtons.Contains("7101000F0002000D")
-                  && Post(vts, pages[0]).Contains("00A1000E00020005 3001000000000000 6100000600020000 7500000600400000 6300000600030000 20A4000600400002 20A4000600410003 20A4000600800004 20A4000600810005 2004000000000002"));
+                  pages.Count == 5 && rootButtons.Count >= 2 && rootButtons[1] == "7101000F0002000D"
+                  && rootPost.Take(2).SequenceEqual(["6100000E000F0000", "7100000F00000000"])
+                  && settingsLine > 0 && rootPost.Skip(settingsLine - 1).Take(settingsCommands.Length).SequenceEqual(settingsCommands));
             Check("Settings after a start video: page 3 is the page of audio 1 and subtitle 1: choosing either stays on it, subtitle off goes to page 2",
                   Post(vts, pages[2]).Contains("7100000200010000 5104008000000003") && Post(vts, pages[2]).Contains("7100000300010000 51040000C0000003") && Post(vts, pages[2]).Contains("7100000300000000 51040000BE000002"));
     
