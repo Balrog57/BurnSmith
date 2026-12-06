@@ -126,7 +126,8 @@ static class PlanChecks
     {
         var goodPages = new List<MenuPage>
         {
-            new("root", [], [new("play", new(0, 0, 100, 40), new("play", null, 1, 0)), new("scenes", new(0, 50, 100, 40), new("page", "scenes1", 0, 0))]),
+            new("root", [], [new("play", new(0, 0, 100, 40), new("play", null, 1, 0)) { Down = "scenes" },
+                new("scenes", new(0, 50, 100, 40), new("page", "scenes1", 0, 0)) { Up = "play" }]),
             new("scenes1", [], [new("back", new(0, 0, 100, 40), new("page", "root", 0, 0))])
         };
         var goodReport = MenuNavigationMap.Analyze(goodPages, new PlaybackOptions(), "Blu-ray BD-J");

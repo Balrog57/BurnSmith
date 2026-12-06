@@ -1121,6 +1121,20 @@ Chapitres directement en menu principal	Chapters directly as main menu
 Choisit la mise en page des chapitres ou épisodes (grille avec vignettes, texte seul, liste ou accès direct).	Chooses the chapters or episodes layout (thumbnail grid, text only, list or direct scenes menu).
 Cliquez un élément ci-dessous ou directement sur la page pour le modifier.	Click an element below or directly on the page to edit it.
 Démarrage du disque	Disc start
+Démarrer l’aperçu du disque	Start disc preview
+Ouvre ou ferme le pop-up BD-J pendant la lecture du titre.	Opens or closes the BD-J pop-up during title playback.
+Pause	Pause
+Reprendre	Resume
+Lecture terminée.	Playback ended.
+Ce titre ne fait pas partie du disque.	This title is not on the disc.
+Ajoutez une vidéo au projet pour lire le titre.	Add a video to the project to play the title.
+Chargement de la vidéo…	Loading video…
+Son indisponible	Audio unavailable
+Lecture impossible	Cannot play
+La vidéo n’a fourni aucune image.	The video did not produce any frames.
+La piste audio est indisponible.	The audio track is unavailable.
+Piste audio de l’aperçu	Preview audio track
+Le pop-up est disponible pendant la lecture d’un titre avec un menu BD-J compatible.	The pop-up is available during playback with a compatible BD-J menu.
 Élément sélectionné	Selected element
 Éléments et navigation personnalisés	Custom elements and navigation
 Fin du titre	Title end

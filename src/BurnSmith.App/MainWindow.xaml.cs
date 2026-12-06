@@ -265,9 +265,27 @@ public partial class MainWindow : Window
             "BurnSmith", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
-    public MenuEditorWindow CreateEditor(MenuDesign? start = null) => openEditor = new(start ?? design, previewFrame, EditorContent())
-        { Playback = playback, DvdPreview = kind == "dvd", Hdmv = kind != "dvd" && (hdmvMenu || CompatCheck.IsChecked == true),
-          CanPreviewPopup = kind != "dvd" && CompatCheck.IsChecked != true };
+    public MenuEditorWindow CreateEditor(MenuDesign? start = null)
+    {
+        var editor = new MenuEditorWindow(start ?? design, previewFrame, EditorContent())
+        {
+            Playback = playback, DvdPreview = kind == "dvd", Hdmv = kind != "dvd" && (hdmvMenu || CompatCheck.IsChecked == true),
+            CanPreviewPopup = kind != "dvd" && CompatCheck.IsChecked != true,
+        };
+        if (MainEntry is { } first)
+        {
+            var (main, extras) = DiscOrder(first);
+            var order = main.Concat(extras).ToList();
+            var discTitles = order.Select(t => t.ToDisc()).ToList();
+            var lined = DiscTitle.LineUpAudio(discTitles, order.Select(t => t.Tracks).ToList());
+            MenuEditorWindow.PreviewTitle Source(Entry entry, IReadOnlyList<AudioTrack> audio) =>
+                new(entry.ToDisc(), entry.Info, audio, entry.ToDisc().ChapterList(entry.OnDisc.Duration, chapterMinutes));
+            editor.PreviewTitles = order.Select((entry, index) => Source(entry, lined[index])).ToList();
+            if (titles.FirstOrDefault(t => t.Intro) is { } intro)
+                editor.PreviewIntro = Source(intro, intro.ToDisc().KeptAudio(intro.Tracks).Take(1).ToList());
+        }
+        return openEditor = editor;
+    }
 
     /// <summary>The video the menu's picture, the disc's name and the audio / subtitle pages come from: the first that is not a bonus.</summary>
     Entry? MainEntry => titles.FirstOrDefault(t => !t.Bonus && !t.Intro) ?? titles.FirstOrDefault();
@@ -284,11 +302,12 @@ public partial class MainWindow : Window
         var order = main.Concat(extras).ToList();
         var discTitles = order.Select(t => t.ToDisc()).ToList();
         var sources = order.Select(t => t.Tracks).ToList();
+        var linedAudio = DiscTitle.LineUpAudio(discTitles, sources);
         var lined = order.Count > 1 ? DiscTitle.LineUpSubtitles(discTitles, sources) : null;
         var popup = order.Select((entry, index) =>
         {
             var title = discTitles[index];
-            var audio = title.KeptAudio(sources[index]);
+            var audio = linedAudio[index];
             var subs = lined?[index] ?? title.KeptSubtitles(sources[index]).Where(track => track.Supported).ToList();
             var (listed, _) = BluRay.ForcedTracks(audio.Select(track => track.Lang).ToList(), subs.Select(track => (track.Lang, track.Forced)).ToList());
             return (Playlist: index + 1, Chapters: title.ChapterList(entry.OnDisc.Duration, chapterMinutes).Count,

@@ -22,14 +22,15 @@ public partial class MenuEditorWindow : Window
     string? error;
 
     /// <summary>The pages built for one state of the design; the pictures of a page are drawn when it is first shown.</summary>
-    sealed class Shot(MenuDesign design, List<MenuPage> pages)
+    sealed class Shot(MenuDesign design, MenuContent content, List<MenuPage> pages)
     {
         public MenuDesign Design { get; } = design;
+        public MenuContent Content { get; } = content;
         public List<MenuPage> Pages { get; } = pages;
         public Dictionary<string, PageImages> Cache { get; } = [];
     }
 
-    sealed record PageImages(BitmapImage Background, Dictionary<string, BitmapImage> Focus, Dictionary<string, BitmapImage> Activated);
+    sealed record PageImages(BitmapImage Background, BitmapImage? Overlay, Dictionary<string, BitmapImage> Focus, Dictionary<string, BitmapImage> Activated);
     public sealed record Slide(string Id, string Name, BitmapImage Thumb)
     {
         public override string ToString() => Name; // what a screen reader says for a list item
@@ -42,7 +43,6 @@ public partial class MenuEditorWindow : Window
     int navigationRequest;
     int trackRequest;
     int? previewPlaying;
-    bool previewChain;
     int audioSel = 1, subSel; // what the settings page marks while previewing (audio stream number 1-based, subtitle 0 = off)
     bool stripSync;
     List<Element> backgrounds = [];
@@ -126,7 +126,6 @@ public partial class MenuEditorWindow : Window
         Loaded += (_, _) =>
         {
             PreviewPopupButton.Visibility = CanPreviewPopup ? Visibility.Visible : Visibility.Collapsed;
-            PreviewStartButton.Visibility = PreviewEndButton.Visibility = DvdPreview || Hdmv ? Visibility.Visible : Visibility.Collapsed;
             if (!CanPreviewPopup) PopupBox.IsEnabled = false;
             if (DvdPreview)
             {
@@ -141,6 +140,7 @@ public partial class MenuEditorWindow : Window
             BdCursorPanel.Visibility = Visibility.Collapsed;
             BdOnlyStructurePanel.Visibility = Visibility.Collapsed;
         };
+        Closed += (_, _) => StopDiscPreview();
     }
 
     /// <summary>The disc gets a native (HDMV) menu: what it cannot do (see <see cref="BurnSmith.Core.HdmvMenu.LeftOut"/>) is greyed.</summary>
@@ -459,7 +459,8 @@ public partial class MenuEditorWindow : Window
     /// <summary>The page picture and one focus/activated frame per button. Call it on an STA thread (see <see cref="MenuRenderer.Sta{T}"/>).</summary>
     static PageImages DrawPage(MenuDesign d, MenuPage p, bool dvdPreview = false)
     {
-        if (p.Id.StartsWith("pop", StringComparison.Ordinal))
+        var popup = p.Id.StartsWith("pop", StringComparison.Ordinal);
+        if (popup)
         {
             var picture = d.Poster;
             d = MenuBuilder.PopupDesign(d);
@@ -480,7 +481,9 @@ public partial class MenuEditorWindow : Window
             focus[b.Id] = Decode(focusBytes);
             activated[b.Id] = Decode(actBytes);
         }
-        return new PageImages(Decode(MenuRenderer.Background(d, p)), focus, activated);
+        var overlay = popup || d.MediaFor(p.Id).Loop == true
+            ? Decode(MenuRenderer.Overlay(d, p)) : null;
+        return new PageImages(Decode(MenuRenderer.Background(d, p)), overlay, focus, activated);
     }
 
     string PageName(string id) => PageName(working, id);
@@ -516,7 +519,7 @@ public partial class MenuEditorWindow : Window
                 return (built, shown, DrawPage(d, shown, DvdPreview));
             }));
             if (mine != version) return; // a newer edit is already rendering
-            shot = new Shot(d, pages);
+            shot = new Shot(d, facts, pages);
             shot.Cache[page.Id] = images;
             Show(page, images);
             error = null;
@@ -577,6 +580,7 @@ public partial class MenuEditorWindow : Window
             PageStrip.SelectedItem = slides.FirstOrDefault(x => x.Id == page.Id);
             stripSync = false;
         }
+        RefreshMenuPreview(page);
         DrawStage();
     }
 
@@ -587,8 +591,18 @@ public partial class MenuEditorWindow : Window
     {
         if (editing != null) return; // a redraw would take the text box away from under the typing: the end of the edit redraws
         StageCanvas.Children.Clear();
+        if (Previewing && previewMonitor.Source != null)
+        {
+            StageCanvas.Children.Add(previewMonitor);
+            if (previewPlaying != null && !IsPreviewingPopup) return;
+        }
         if (current == null || currentImages == null) return;
-        StageCanvas.Children.Add(new System.Windows.Controls.Image { Source = currentImages.Background, Width = MenuBuilder.W, Height = MenuBuilder.H });
+        if (Previewing && previewPlaying != null && !IsPreviewingPopup && HasPreviewSources) return;
+        StageCanvas.Children.Add(new System.Windows.Controls.Image
+        {
+            Source = Previewing && previewMonitor.Source != null ? currentImages.Overlay ?? currentImages.Background : currentImages.Background,
+            Width = MenuBuilder.W, Height = MenuBuilder.H,
+        });
         var state = Customizing ? previewState : "focus";
         var stateMap = state == "active" ? currentImages.Activated : currentImages.Focus;
         if (state != "normal" && current.Buttons.FirstOrDefault(b => b.Id == focusId) is { } selected && stateMap.TryGetValue(selected.Id, out var frame))

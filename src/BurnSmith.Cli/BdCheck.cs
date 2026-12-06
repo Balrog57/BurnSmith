@@ -277,10 +277,14 @@ static class BdCheck
                     .Select(s => $"{s.GetProperty("id")}:{s.GetProperty("tags").GetProperty("language")}:{s.TryGetProperty("nb_read_packets", out var count) && int.Parse(count.GetString()!, CultureInfo.InvariantCulture) > 0}")
                     .Order()];
             }
+            var (feature, singleTrackBonus, reorderedBonus) = (Read(1), Read(2), Read(3));
+            var alignedTracks = new[] { "0x80:eng:True", "0x81:fre:True" };
+            // The first title defines the language slots, even if a bonus lists its source tracks in reverse.
             Check("DVD: each title exposes only real audio streams with the correct language and physical index",
-                Read(1).SequenceEqual(["0x80:eng:True", "0x81:fre:True"])
-                && Read(2).SequenceEqual(["0x80:jpn:True"])
-                && Read(3).SequenceEqual(["0x80:fre:True", "0x81:eng:True"]));
+                feature.SequenceEqual(alignedTracks)
+                && singleTrackBonus.SequenceEqual(["0x80:jpn:True"])
+                && reorderedBonus.SequenceEqual(alignedTracks),
+                string.Join(" / ", new[] { feature, singleTrackBonus, reorderedBonus }.Select(tracks => string.Join(", ", tracks))));
             using var sub = JsonDocument.Parse(Tools.Run(ffprobe, ["-v", "error", "-f", "dvdvideo", "-title", "2",
                 "-count_packets", "-select_streams", "s", "-show_entries", "stream=nb_read_packets", "-of", "json", iso]));
             Check("DVD: an aligned subtitle slot in a bonus without cues carries a transparent SPU",

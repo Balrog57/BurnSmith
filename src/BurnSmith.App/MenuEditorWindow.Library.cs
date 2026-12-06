@@ -250,10 +250,10 @@ public partial class MenuEditorWindow
     void OnNavigationMap(object s, RoutedEventArgs e)
     {
         var mode = DvdPreview ? "DVD" : Hdmv ? "Blu-ray HDMV" : "Blu-ray BD-J";
-        var report = MenuNavigationMap.Analyze(shot?.Pages ?? [], Playback, mode);
+        var report = MenuNavigationMap.Analyze(shot?.Pages ?? [], Playback, mode, shot?.Content);
         var text = (report.Warnings.Count > 0
             ? "Alertes :\n" + string.Join("\n", report.Warnings.Select(w => "⚠ " + w)) + "\n\n"
-            : "✓ Toutes les pages sont accessibles et reliées.\n\n")
+            : "✓ Aucune alerte de navigation.\n\n")
             + string.Join("\n", report.Lines);
         var box = new TextBox { Text = text, IsReadOnly = true, FontFamily = new("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new(16) };
         new Window { Title = "Carte de navigation", Owner = this, Width = 640, Height = 520, Content = box, Background = (System.Windows.Media.Brush)FindResource("BgBrush"), WindowStartupLocation = WindowStartupLocation.CenterOwner }.ShowDialog();
@@ -270,6 +270,12 @@ public partial class MenuEditorWindow
         step = Math.Clamp(step, 0, Hints.Length - 1);
         if (StepBar.Children[step] is RadioButton bar && bar.IsChecked != true) { bar.IsChecked = true; return; } // comes back here through OnStep
         Props.SelectedIndex = step;
+        if (!Previewing && previewStarted)
+        {
+            StopDiscPreview();
+            if (IsPreviewingPopup) ClosePreviewPopup();
+            UpdatePreviewControls();
+        }
         Hint.Text = Loc.T(Hints[step]);
         BackStep.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
         BackStep.Content = Loc.T(step == 1 ? "◂ Modèle" : "◂ Personnaliser");
@@ -294,6 +300,8 @@ public partial class MenuEditorWindow
     /// <summary>The remote's keys: the arrows go to the neighbour button, Enter does what the disc would.</summary>
     bool Remote(System.Windows.Input.Key key)
     {
+        previewAutoStart?.Stop();
+        if (previewPlaying != null && HasPreviewSources && !IsPreviewingPopup) return false;
         if (current?.Buttons.FirstOrDefault(b => b.Id == focusId) is not { } b) return false;
         switch (key)
         {
@@ -311,65 +319,32 @@ public partial class MenuEditorWindow
     public async Task TryRemote(string keys)
     {
         ShowStep(Hints.Length - 1);
-        foreach (var key in keys.Split(',')) { OnRemote(new FrameworkElement { Tag = key.Trim() }, new RoutedEventArgs()); await Task.Delay(800); }
+        foreach (var key in keys.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (key.StartsWith("Audio", StringComparison.Ordinal) && int.TryParse(key.AsSpan(5), out var track))
+                PreviewAudioBox.SelectedIndex = track - 1;
+            else OnRemote(new FrameworkElement { Tag = key }, new RoutedEventArgs());
+            await Task.Delay(800);
+        }
     }
 
     void OnRemote(object s, RoutedEventArgs e)
     {
         var key = (string)((FrameworkElement)s).Tag;
-        if (key == "Start")
+        switch (key)
         {
-            previewPlaying = content.HasIntro ? 0 : Playback.StartAtFirstTitle ? 1 : null;
-            previewChain = Playback.StartAtFirstTitle;
-            if (shot?.Pages.FirstOrDefault() is { } first) GoTo(first.Id);
-            Status.Text = previewPlaying switch { 0 => "▶ Démarrage : introduction.", 1 => "▶ Démarrage : titre 1.", _ => "Démarrage : menu principal." };
+            case "Start": StartDiscPreview(); break;
+            case "End": FinishPreviewTitle(); break;
+            case "Menu": ShowDiscMenu(); break;
+            case "Popup": ShowPreviewPopup(); break;
+            case "Pause": OnPreviewPause(s, e); break;
+            default: Remote(Enum.Parse<System.Windows.Input.Key>(key)); break;
         }
-        else if (key == "End")
-        {
-            if (previewPlaying is not int title) { Status.Text = "Choisissez un titre à lire."; return; }
-            if (title == 0)
-            {
-                previewPlaying = Playback.StartAtFirstTitle ? 1 : null;
-                if (previewPlaying == null && shot?.Pages.FirstOrDefault() is { } first) GoTo(first.Id);
-                Status.Text = previewPlaying != null ? "▶ Fin de l’introduction : lecture du titre 1." : "Fin de l’introduction : menu principal.";
-                return;
-            }
-            var main = content.Titles?.Count ?? 1;
-            if (previewChain && title < main)
-            {
-                previewPlaying = title + 1;
-                Status.Text = $"▶ Fin du titre {title} : lecture du titre {previewPlaying}.";
-            }
-            else if (Playback.StartAtFirstTitle && Playback.Rewind && (Hdmv || previewChain && title == main))
-            {
-                previewPlaying = 1;
-                previewChain = true;
-                Status.Text = $"▶ Fin du titre {title} : reprise au premier titre.";
-            }
-            else
-            {
-                previewPlaying = null;
-                var stop = Playback.PlayAll && !Playback.Rewind && (Hdmv || previewChain && title == main);
-                if (!stop && shot?.Pages.FirstOrDefault() is { } root) GoTo(root.Id);
-                Status.Text = stop ? $"Fin du titre {title} : arrêt." : $"Fin du titre {title} : retour au menu.";
-            }
-        }
-        else if (key == "Menu")
-        {
-            previewPlaying = null;
-            if (shot?.Pages.FirstOrDefault() is { } first) GoTo(first.Id);
-        }
-        else if (key == "Popup")
-        {
-            if (current?.Id.StartsWith("pop", StringComparison.Ordinal) == true && shot?.Pages.FirstOrDefault() is { } first) GoTo(first.Id);
-            else if (previewPlaying is int title && shot?.Pages.Any(page => page.Id == $"pop{title}") == true) GoTo($"pop{title}");
-            else Status.Text = "Choisissez un titre dans l’aperçu d’un menu Blu-ray BD-J avec pop-up activé.";
-        }
-        else Remote(Enum.Parse<System.Windows.Input.Key>(key));
         if (SimLogBox != null)
         {
             var mode = DvdPreview ? "DVD" : Hdmv ? "HDMV" : "BD-J";
-            var detail = !string.IsNullOrWhiteSpace(Status.Text) ? Status.Text : $"page {current?.Id ?? "?"} · bouton {focusId ?? "—"}";
+            var detail = key is "Start" or "End" or "Menu" or "Popup" ? DiscPreviewStatus.Text
+                : $"page {current?.Id ?? "?"} · bouton {focusId ?? "—"}";
             SimLogBox.AppendText($"[{mode}] {key} → {detail}\n");
             SimLogBox.ScrollToEnd();
         }

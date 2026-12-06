@@ -556,6 +556,49 @@ public sealed class CoreUnitTests
     }
 
     [Fact]
+    public void NavigationMap_ReportsBrokenTargetsAndCyclesEvenWhenThePagesHaveButtons()
+    {
+        MenuButton Button(string id, MenuAction action) => new(id, default, action);
+        MenuPage[] pages =
+        [
+            new("root", [], [Button("enter", new("page", "loop1")), Button("hidden", new("page", "isolated"))]),
+            new("loop1", [], [Button("next", new("page", "loop2"))]),
+            new("loop2", [], [Button("previous", new("page", "loop1")) with { Down = "broken" }, Button("broken", new("page", "deleted"))]),
+            new("isolated", [], [Button("back", new("page", "root")) with { Down = "brokenTitle" },
+                Button("brokenTitle", new("play", Playlist: 9))]),
+        ];
+        var content = new MenuContent(1, null, [null]) { PopupTitles = [(1, 1, [], [])] };
+        var report = MenuNavigationMap.Analyze(pages, content: content);
+
+        Assert.Contains(report.Warnings, w => w.Contains("hidden") && w.Contains("télécommande"));
+        Assert.Contains(report.Warnings, w => w.Contains("isolated") && w.Contains("inaccessible"));
+        Assert.Contains(report.Warnings, w => w.Contains("deleted") && w.Contains("introuvable"));
+        Assert.Contains(report.Warnings, w => w.Contains("brokenTitle") && w.Contains("cible de lecture invalide"));
+        Assert.Contains(report.Warnings, w => w.Contains("Aucun parcours de lecture"));
+        Assert.Contains(report.Warnings, w => w.Contains("loop1") && w.Contains("sans issue"));
+        Assert.Contains(report.Warnings, w => w.Contains("loop2") && w.Contains("sans issue"));
+    }
+
+    [Fact]
+    public void NavigationMap_FollowsPopupEntriesAndReportsAuthoredTrackAndChapterNumbers()
+    {
+        var design = new MenuDesign { Name = "Film minimal", Popup = true };
+        var content = new MenuContent(1, null, [null, null], null, ["FR", "EN"], ["FR"])
+        {
+            PopupTitles = [(1, 2, ["FR", "EN"], [("FR", 3)]), (2, 1, ["FR", "EN"], [("FR", 3)])],
+        };
+        var root = new MenuPage("root", [], [new("play", default, new("play", Playlist: 1))]);
+        var popup = MenuBuilder.Popup(design, content, content.PopupTitles);
+        var report = MenuNavigationMap.Analyze([root, .. popup.AsEnumerable().Reverse()], content: content);
+
+        Assert.Empty(report.Warnings);
+        Assert.Contains(report.Lines, line => line.Contains("titre 1, chapitre 2"));
+        Assert.Contains(report.Lines, line => line.Contains("audio 2"));
+        Assert.Contains(report.Lines, line => line.Contains("sous-titre 3"));
+        Assert.Contains(report.Lines, line => line.Contains("sous-titres désactivés"));
+    }
+
+    [Fact]
     public void SoundBank_BuildSoundBdmvAndWav_EncodeValidHeaders()
     {
         var snd = new MenuSoundSettings { Pack = "cinema", Volume = 85 };
@@ -589,7 +632,8 @@ public sealed class CoreUnitTests
         };
         var content = new MenuContent(1, null, [null, null], null, ["FR", "EN"], ["FR"]);
         var pages = MenuBuilder.Popup(d, content, [(1, 2, ["FR", "EN"], [("FR", 1)])]);
-        var pop = pages.First(p => p.Id == "pop1");
+        var pop = Assert.Single(pages);
+        Assert.Equal("pop1", pop.Id);
         Assert.Equal(2, pop.Buttons.Count); // only Resume and MainMenu (Chapters & Settings disabled)
         Assert.All(pop.Buttons, b => Assert.Equal(300, b.Rect.W));
         Assert.Contains(pop.Ops.OfType<Fill>(), f => f.Color == "#112233" && f.Rect.X == 0 && f.Rect.H == MenuBuilder.H);

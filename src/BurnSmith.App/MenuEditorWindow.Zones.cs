@@ -255,9 +255,10 @@ public partial class MenuEditorWindow
         }
     }
 
-    /// <summary>What Enter does on the disc: a page opens, a playing button says what would play, audio / subtitle move the marker.</summary>
+    /// <summary>Applies the menu button's navigation or playback action to the preview.</summary>
     async void Activate(MenuButton b)
     {
+        previewAutoStart?.Stop();
         var a = b.Action;
         switch (a.Kind)
         {
@@ -266,35 +267,31 @@ public partial class MenuEditorWindow
                 Status.Text = "";
                 break;
             case "play":
-                previewPlaying = a.Playlist;
-                previewChain = Playback.PlayAll && a.Playlist <= (content.Titles?.Count ?? 1);
+                PlayTitle(a.Playlist, through: Playback.PlayAll && a.Playlist <= MainPreviewTitles ? MainPreviewTitles : 0);
                 Status.Text = $"▶ Sur le disque : lecture du titre {a.Playlist}.";
                 break;
             case "chapter":
-                previewPlaying = a.Playlist;
-                previewChain = Playback.PlayAll && a.Playlist <= (content.Titles?.Count ?? 1);
-                if (IsPreviewingPopup && shot?.Pages.FirstOrDefault() is { } root) GoTo(root.Id);
+                PlayTitle(a.Playlist, a.Mark, Playback.PlayAll && a.Playlist <= MainPreviewTitles ? MainPreviewTitles : 0);
                 Status.Text = $"▶ Sur le disque : lecture du titre {a.Playlist} à partir du chapitre {a.Mark + 1}.";
                 break;
             case "playall":
-                previewPlaying = a.Playlist;
-                previewChain = true;
+                PlayTitle(a.Playlist, through: Math.Min(MainPreviewTitles, a.Playlist + a.Mark - 1));
                 Status.Text = $"▶ Sur le disque : lecture de {a.Mark} titre(s) à la suite.";
                 break;
             case "resume":
-                if (shot?.Pages.FirstOrDefault() is { } origin) GoTo(origin.Id);
+                ClosePreviewPopup();
                 Status.Text = $"▶ Reprise du titre {previewPlaying}.";
                 break;
             case "popup":
                 if (previewPlaying is int playing) GoTo($"pop{playing}");
                 break;
             case "menu":
-                previewPlaying = null;
-                if (shot?.Pages.FirstOrDefault() is { } main) GoTo(main.Id);
+                ShowDiscMenu();
                 break;
             case "audio" or "sub":
                 if (shot is not { } s || current is not { } settingsPage) return;
-                if (a.Kind == "audio") audioSel = a.Mark; else subSel = a.Mark;
+                if (a.Kind == "audio") SelectPreviewAudio(a.Mark);
+                else subSel = a.Mark;
                 var at = s.Pages.FindIndex(p => p.Id == settingsPage.Id);
                 if (at < 0) return;
                 var (audio, sub, design, facts) = (audioSel, subSel, s.Design, content with { PlainFocus = DvdPreview });

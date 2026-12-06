@@ -86,6 +86,17 @@ public partial class App : Application
             if (e.Args.FirstOrDefault(arg => arg.StartsWith("expect-status=")) is { } expected
                 && !piloted.PreviewStatus.Contains(expected[14..], StringComparison.Ordinal))
                 throw new InvalidOperationException($"État de l’aperçu inattendu : {piloted.PreviewStatus}");
+            if (e.Args.FirstOrDefault(arg => arg.StartsWith("expect-media=")) is { } media
+                && !piloted.PreviewMediaStatus.Contains(media[13..], StringComparison.Ordinal))
+                throw new InvalidOperationException($"Lecture inattendue : {piloted.PreviewMediaStatus}");
+            if (e.Args.Contains("expect-audio") && !piloted.PreviewAudioAdvancing)
+                throw new InvalidOperationException("La sortie audio de l’aperçu n’a pas avancé.");
+            if (e.Args.FirstOrDefault(arg => arg.StartsWith("expect-track=")) is { } track
+                && piloted.PreviewAudioTrack != int.Parse(track[13..], System.Globalization.CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"La piste audio de l’aperçu est {piloted.PreviewAudioTrack}.");
+            if (e.Args.FirstOrDefault(arg => arg.StartsWith("expect-time=")) is { } time
+                && piloted.PreviewPosition < double.Parse(time[12..], System.Globalization.CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"La position de lecture est {piloted.PreviewPosition} s.");
         }
         if (e.Args.Contains("zones") && window is MenuEditorWindow zoned) { zoned.TryZones(); await Task.Delay(2500); }
         if (e.Args.Contains("undo") && window is MenuEditorWindow undone) { await undone.TryUndo(); await Task.Delay(1000); }

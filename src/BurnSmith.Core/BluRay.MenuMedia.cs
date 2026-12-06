@@ -5,6 +5,9 @@ namespace BurnSmith.Core;
 
 public static partial class BluRay
 {
+    public static MenuDesign MenuMediaDesign(MenuDesign design, string page) =>
+        MediaSpec.From(design, design.MediaFor(page)).ToDesign(design);
+
     internal sealed record MediaSpec(bool Loop, string? LoopFile, int LoopStart, int LoopSeconds, string? Music, int MusicStart, int MusicVolume, int MusicFade)
     {
         public static MediaSpec From(MenuDesign root, PageMedia pm) => new(

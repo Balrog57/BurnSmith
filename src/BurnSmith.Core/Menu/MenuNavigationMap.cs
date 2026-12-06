@@ -8,7 +8,8 @@ public static class MenuNavigationMap
 {
     public sealed record Report(List<string> Lines, List<string> Warnings);
 
-    public static Report Analyze(IReadOnlyList<MenuPage> pages, PlaybackOptions? playback = null, string mode = "BD-J")
+    public static Report Analyze(IReadOnlyList<MenuPage> pages, PlaybackOptions? playback = null, string mode = "BD-J",
+        MenuContent? content = null)
     {
         var lines = new List<string>();
         var warnings = new List<string>();
@@ -29,52 +30,116 @@ public static class MenuNavigationMap
             lines.Add($"{entry}{auto}{resume}");
         }
 
-        var reachable = new HashSet<string>(StringComparer.Ordinal) { start };
-        var queue = new Queue<string>();
-        queue.Enqueue(start);
-        while (queue.Count > 0)
+        var titles = content?.PopupTitles.ToDictionary(t => t.Playlist, t => t.Chapters);
+        var popupEntries = byId.Keys.Where(PopupEntry).ToArray();
+        var routes = pages.ToDictionary(p => p.Id, _ => new List<string>(), StringComparer.Ordinal);
+        var returning = pages.ToDictionary(p => p.Id, _ => new List<string>(), StringComparer.Ordinal);
+        var exits = new HashSet<string>(StringComparer.Ordinal);
+        var sharedPopupReturns = new List<string>();
+
+        void Link(string from, string to)
         {
-            var id = queue.Dequeue();
-            if (!byId.TryGetValue(id, out var page)) continue;
-            foreach (var btn in page.Buttons)
-            {
-                if (btn.Action.Kind == "page" && !string.IsNullOrEmpty(btn.Action.Page))
-                {
-                    if (!byId.ContainsKey(btn.Action.Page))
-                        warnings.Add($"Page « {id} », bouton « {btn.Id} » : cible « {btn.Action.Page} » introuvable.");
-                    else if (reachable.Add(btn.Action.Page))
-                        queue.Enqueue(btn.Action.Page);
-                }
-            }
+            routes[from].Add(to);
+            returning[to].Add(from);
         }
 
         foreach (var page in pages)
         {
-            if (!reachable.Contains(page.Id))
-                warnings.Add($"Page « {page.Id} » inaccessible depuis le menu principal.");
-            var exits = page.Buttons.Any(b => b.Action.Kind is "page" or "play" or "playall" or "menu" or "resume");
-            if (page.Id != start && !exits)
-                warnings.Add($"Page « {page.Id} » sans issue (aucun bouton de retour ou de lecture).");
-
+            var buttons = MenuValidator.ReachableButtons(page);
             lines.Add("");
-            lines.Add($"[{page.Id}] ({page.Buttons.Count} bouton{(page.Buttons.Count > 1 ? "s" : "")})");
+            lines.Add(PopupEntry(page.Id) ? $"[{page.Id}] · touche Pop-up en lecture" : $"[{page.Id}]");
             foreach (var btn in page.Buttons)
             {
-                var target = btn.Action.Kind switch
+                var action = btn.Action;
+                var target = action.Kind switch
                 {
-                    "page" => $"→ page {btn.Action.Page}",
-                    "play" => btn.Action.Mark > 0 ? $"→ titre {btn.Action.Playlist}, chap. {btn.Action.Mark}" : $"→ titre {btn.Action.Playlist}",
-                    "playall" => "→ tout lire",
-                    "audio" => $"→ audio {btn.Action.Playlist}",
-                    "sub" => btn.Action.Playlist <= 0 ? "→ sous-titres désactivés" : $"→ sous-titre {btn.Action.Playlist}",
+                    "page" => $"→ page {action.Page}",
+                    "play" => $"→ titre {action.Playlist}",
+                    "chapter" => $"→ titre {action.Playlist}, chapitre {action.Mark + 1}",
+                    "playall" => $"→ tout lire ({action.Mark} titres à partir du titre {action.Playlist})",
+                    "audio" => $"→ audio {action.Mark}",
+                    "sub" => action.Mark == 0 ? "→ sous-titres désactivés" : $"→ sous-titre {action.Mark}",
                     "resume" => "→ reprendre la lecture",
                     "menu" => "→ menu principal",
-                    "popup" => "→ fermer le pop-up",
-                    _ => $"→ {btn.Action.Kind}"
+                    "popup" => "→ revenir à la barre du pop-up",
+                    _ => $"→ {action.Kind}"
                 };
                 lines.Add($"  • {btn.Id} {target}");
+                var selectable = buttons.Contains(btn.Id);
+                if (!selectable)
+                    warnings.Add($"Bouton inatteignable à la télécommande sur « {page.Id} » : {btn.Id}.");
+
+                if (action.Kind == "page")
+                {
+                    if (string.IsNullOrEmpty(action.Page) || !byId.ContainsKey(action.Page))
+                        warnings.Add($"Page « {page.Id} », bouton « {btn.Id} » : cible « {action.Page} » introuvable.");
+                    else if (selectable) Link(page.Id, action.Page);
+                }
+                else if (action.Kind is "play" or "chapter" or "playall")
+                {
+                    if (titles is { Count: > 0 } && !ValidPlayback(action, titles))
+                        warnings.Add($"Page « {page.Id} », bouton « {btn.Id} » : cible de lecture invalide ({target[2..]}).");
+                    else if (selectable) exits.Add(page.Id);
+                }
+                else if (selectable && action.Kind == "menu") Link(page.Id, start);
+                else if (selectable && page.Id.StartsWith("pop", StringComparison.Ordinal))
+                {
+                    if (action.Kind == "resume") exits.Add(page.Id);
+                    if (action.Kind == "popup")
+                    {
+                        var split = page.Id.IndexOf('_');
+                        if (page.Id.StartsWith("popc", StringComparison.Ordinal) && split > 4)
+                        {
+                            var bar = "pop" + page.Id[4..split];
+                            if (byId.ContainsKey(bar)) Link(page.Id, bar);
+                        }
+                        else if (page.Id.StartsWith("popset", StringComparison.Ordinal))
+                            sharedPopupReturns.Add(page.Id);
+                    }
+                }
             }
         }
+
+        // A settings page can be shared. Each title returns to its own bar.
+        foreach (var settings in sharedPopupReturns.Distinct())
+            foreach (var bar in popupEntries.Where(id => routes[id].Contains(settings)))
+                Link(settings, bar);
+
+        var reachable = Walk([start, .. popupEntries], routes);
+        if (!Walk(exits, returning).Contains(start))
+            warnings.Add($"Aucun parcours de lecture depuis le menu principal « {start} ».");
+        var canLeave = Walk([start, .. exits], returning);
+        foreach (var page in pages)
+        {
+            if (!reachable.Contains(page.Id))
+                warnings.Add($"Page « {page.Id} » inaccessible depuis les points d’entrée de la carte.");
+            if (!canLeave.Contains(page.Id))
+                warnings.Add($"Page « {page.Id} » sans issue par ses boutons.");
+        }
         return new(lines, warnings);
+    }
+
+    static bool PopupEntry(string id) =>
+        id.StartsWith("pop", StringComparison.Ordinal) && int.TryParse(id.AsSpan(3), out _);
+
+    static bool ValidPlayback(MenuAction action, Dictionary<int, int> titles)
+    {
+        if (!titles.TryGetValue(action.Playlist, out var chapters)) return false;
+        if (action.Kind == "chapter") return action.Mark >= 0 && action.Mark < chapters;
+        if (action.Kind != "playall") return true;
+        if (action.Mark < 1 || action.Mark > titles.Count) return false;
+        for (var offset = 1; offset < action.Mark; offset++)
+            if (!titles.ContainsKey(action.Playlist + offset)) return false;
+        return true;
+    }
+
+    static HashSet<string> Walk(IEnumerable<string> roots, Dictionary<string, List<string>> edges)
+    {
+        var visited = new HashSet<string>(roots, StringComparer.Ordinal);
+        var pending = new Queue<string>(visited);
+        while (pending.TryDequeue(out var page))
+            foreach (var next in edges[page])
+                if (visited.Add(next)) pending.Enqueue(next);
+        return visited;
     }
 }

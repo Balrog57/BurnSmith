@@ -224,7 +224,7 @@ public static partial class BluRay
     /// </summary>
     /// A clip shorter than the loop is played again from its start until the loop ends (<c>Input</c> then carries ffmpeg's -stream_loop),
     /// so a 2-minute clip under a 4-minute song repeats instead of stopping half-way.
-    internal static (string File, SourceInfo Src, int Start, string[] Input) LoopSource(MenuDesign menu, DiscTitle first, int seconds)
+    public static (string File, SourceInfo Src, int Start, string[] Input) LoopSource(MenuDesign menu, DiscTitle first, int seconds)
     {
         var file = menu.LoopFile is { Length: > 0 } f && File.Exists(f) ? f : first.Video;
         var src = Probe(file);
@@ -241,7 +241,7 @@ public static partial class BluRay
     /// (the whole song, not cut), within 5 s and <paramref name="max"/> (300 on a Blu-ray, 120 on a DVD); when 0 and no music, the length of
     /// the design's own clip, else 30 s.
     /// </summary>
-    internal static int LoopLength(MenuDesign menu, int max)
+    public static int LoopLength(MenuDesign menu, int max)
     {
         if (menu.LoopSeconds > 0) return Math.Clamp(menu.LoopSeconds, 5, max);
         // without music, a moving menu with a clip of its own (a template's moving background) lasts as long as that clip

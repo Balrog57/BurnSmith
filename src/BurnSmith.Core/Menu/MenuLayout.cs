@@ -647,7 +647,7 @@ public static partial class MenuBuilder
                 }
             }
             pages.Add(new MenuPage($"pop{playlist}", ops, buttons));
-            if (chapters <= 1) continue;
+            if (chapters <= 1 || !pop.ShowChapters) continue;
             var cells = Enumerable.Range(0, chapters).Select(i => new Cell($"c{i + 1}", playlist == c.Playlist ? c.ChapterName(d, i) : $"{d.ChapterLabel} {i + 1}", null, new MenuAction("chapter", Playlist: playlist, Mark: i))).ToList();
             var total = PageCount(cells.Count, PerPage(g));
             for (var i = 1; i <= total; i++) pages.Add(Popped(Grid(g, c, cells, i, total, $"popc{playlist}_", d.ScenesLabel), $"popc{playlist}_{i}"));
