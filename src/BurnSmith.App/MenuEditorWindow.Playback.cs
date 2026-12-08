@@ -149,12 +149,13 @@ public partial class MenuEditorWindow
         DiscPreviewStatus.Text = Loc.T("Chargement de la vidéo…");
         try
         {
-            var clips = disc.Clips is { Count: > 0 } kept ? kept : [new Clip(disc.Start, Math.Min(source.Info.Duration, disc.End ?? source.Info.Duration))];
+            var kept = disc.Clips is { Count: > 0 } parts ? parts : [new Clip(disc.Start, disc.End ?? source.Info.Duration)];
+            var clips = kept.Select(c => c with { To = Math.Min(c.To, source.Info.Duration) })
+                .Where(c => c.To > c.From).ToArray();
             double offset = 0;
             foreach (var clip in clips)
             {
-                var length = Math.Min(clip.To, source.Info.Duration) - clip.From;
-                if (length <= 0) continue;
+                var length = clip.To - clip.From;
                 var from = Math.Max(0, position - offset);
                 var clipOffset = offset + from;
                 offset += length;
@@ -164,13 +165,10 @@ public partial class MenuEditorWindow
                 DiscPreviewMedia.Audio? audio = null;
                 if (track != null)
                 {
-                    // Audio delay is relative to the kept title, so a positive delay cannot bring back trimmed audio.
-                    var audioStart = start - trackDelay;
-                    var silence = Math.Max(0, disc.Start - audioStart);
-                    var delay = silence > 0 ? $"adelay={Math.Round(silence * 1000).ToString(CultureInfo.InvariantCulture)}:all=1" : "";
                     var level = $"volume={(disc.Volume / 100.0).ToString(CultureInfo.InvariantCulture)}";
-                    audio = new(track.File ?? disc.Video, Math.Max(disc.Start, audioStart), track.File == null ? track.Index : 0,
-                        string.Join(",", new[] { delay, level, volume }.Where(f => f.Length > 0)));
+                    var spans = trackDelay == 0 ? null : TitleAudioTimeline.Slice(clips, clipOffset, length - from, trackDelay).ToArray();
+                    audio = new(track.File ?? disc.Video, start, track.File == null ? track.Index : 0,
+                        string.Join(",", new[] { level, volume }.Where(f => f.Length > 0)), Spans: spans);
                 }
                 await DiscPreviewMedia.Play(video, audio, length - from, (image, elapsed, playingAudio) =>
                 {
