@@ -19,8 +19,8 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
     public const string Extension = ".burnsmith";
 
     /// <summary>
-    /// « Compatibilité maximale » (`--max-compat`): the settings every player reads, set over the disc's own for the build — the native HDMV menu (the simple one:
-    /// still pages, no pop-up), AC-3 fallback and Dolby Digital first (<see cref="DiscTitle.Ac3First"/>); a burn then
+    /// « Compatibilité maximale » (`--max-compat`): overrides the project's navigation and audio settings for the build with
+    /// native HDMV navigation, AC-3 fallback and Dolby Digital first (<see cref="DiscTitle.Ac3First"/>); a burn then
     /// goes at the slowest speed offered (<see cref="Iso.Speeds"/>). On a DVD only the sound applies.
     /// </summary>
     public static (List<DiscTitle> Titles, EncodeOptions Encode, bool Hdmv) Compatible(IEnumerable<DiscTitle> titles, EncodeOptions encode, Func<string, SourceInfo> probe) =>

@@ -28,6 +28,29 @@ Les résultats concernent les supports, lecteurs et parcours indiqués. Les essa
 | Candidat du 19 novembre, VLC et FFprobe | UHD HDR10+ sans menu | Démarrage et décodage dans VLC. Métadonnées dynamiques détectées dans le flux. |
 | 1.0.37, inspection des flux | Dolby Digital Plus autonome à 48 kHz | Copie vérifiée avec les outils du moteur. Lecture sur platine à qualifier. |
 
+## Qualification Blu-ray et UHD du 10 décembre 2026
+
+La version de travail intégrée à BurnSmith 1.0.42 a produit 16 ISO courtes qui passent `check-disc`. Les mesures portent sur les clips relus dans ces images UDF. Sept ISO archivées ont aussi été échantillonnées. Les contrôles comparent les paquets audio compressés par SHA-256, les données vidéo HEVC des deux couches, les RPU Dolby Vision, les horodatages et les entrées HDR10+ par image. Cette campagne couvre le contrôle logiciel sur PC.
+
+| Format | Cas vérifié | Résultat dans l’ISO |
+| --- | --- | --- |
+| Blu-ray HD, DTS-HD Master Audio | *Princesse Mononoké*, 1080p | Deux pistes DTS-HD MA conservées, 773 paquets identiques par piste. |
+| UHD HDR10 | *Tenet*, copie directe | Données vidéo HEVC identiques, piste DTS-HD MA conservée. |
+| UHD HDR10+ | *1917* | 388 entrées HDR10+ identiques en copie directe. Les 168 entrées correspondant à la coupe de 7 s sont conservées après encodage. Une mire de 36 images produit 37 images en conversion, avec répétition de la dernière métadonnée. |
+| Dolby Vision 7 FEL, copie directe | *Né un 4 juillet* et *À toute épreuve* | Données vidéo des deux couches et RPU identiques, avec les mêmes horodatages sur les PID `0x1011` et `0x1015`. |
+| Dolby Vision 7 MEL | *Joker : Folie à deux* en copie et *Blade Runner 2049* en conversion | Copie des données vidéo et RPU à l’identique sur *Joker*. Après conversion de l’extrait Dolby Vision 8.1 de 7 s, *Blade Runner 2049* comporte 168 images par couche et 168 RPU. |
+| Dolby TrueHD Atmos 7.1 | *1917* et *Blade Runner 2049* | 19 194 paquets TrueHD identiques sur *1917*. Sur la coupe de *Blade Runner 2049*, l’Atmos et le DTS-HD MA occupent deux PID distincts et les paquets retenus correspondent à la source. Le flux AC-3 compagnon partage le PID du TrueHD. |
+| Dolby Digital Plus Atmos | *Bright* | 460 paquets VO E-AC-3 identiques après conversion de la vidéo en H.264. La piste reste indépendante. La lecture de cette forme sur platine reste à qualifier. |
+| Menu natif HDMV | Menu animé, WAV d’origine et pop-up | Boucle de 5 s avec AC-3 stéréo à 48 kHz. VLC a lancé la boucle trois fois. Libbluray a ouvert le pop-up pendant le titre, fermé le bandeau avec « Reprendre » et exécuté « Menu principal ». |
+
+Un flux Dolby Vision 8.1 à couche unique peut être copié avec sa base HDR10 vérifiée. La copie d’*Avatar* garde aussi ses 370 entrées HDR10+ et écarte les RPU. Sur la conversion de ce même extrait, BurnSmith privilégie le Dolby Vision 7 MEL et le HDR10+ disparaît. Pour un extrait plus long de *Blade Runner 2049*, BurnSmith a signalé 328 RPU pour 333 images à traiter et produit un disque HDR10. `check-disc` valide aussi ce disque. Le journal de fabrication et les métadonnées relues restent nécessaires pour connaître le format livré.
+
+### Références techniques
+
+- **Blu-ray Disc Association.** La Partie 3 couvre le format audiovisuel, la Partie 2 le système de fichiers UDF. L’index UHD indique la Partie 3 v3.2. Les documents de spécification et de test complets sont disponibles sous licence. [Blu-ray HD](https://blu-raydisc.info/format-spec/rom2-spec.php) · [UHD Blu-ray ROM4](https://blu-raydisc.info/format-spec/rom4-spec.php) · [Programme de vérification](https://blu-raydisc.info/format-spec/testing-information.php)
+- **HDR.** Dolby décrit le profil 7 Blu-ray et la base HDR10 du profil 8.1. SMPTE définit les métadonnées dynamiques HDR10+. [Profils Dolby Vision](https://ott.dolby.com/OnDelKits/Dolby_Vision_Online_Delivery_Kit/v1/Documentation/Specs/Visio_Profiles/help_files/topics/c_dovi_profiles_public.html) · [SMPTE ST 2094-40](https://pub.smpte.org/pub/st2094-40/st2094-40-2020.pdf) · [Livre blanc HDR10+](https://hdr10plus.org/wp-content/uploads/2023/11/HDR10_WhitePaper.pdf)
+- **Audio HD.** Dolby décrit le transport Atmos dans TrueHD et Dolby Digital Plus. ETSI décrit le noyau DTS, l’extension sans perte XLL et la syntaxe AC-3/E-AC-3. [Dolby Atmos pour le cinéma maison](https://professional.dolby.com/siteassets/tv/home/dolby-atmos/dolby-atmos-for-home-theater.pdf#page=14) · [ETSI TS 102 114 – DTS](https://www.etsi.org/deliver/etsi_ts/102100_102199/102114/01.06.01_60/ts_102114v010601p.pdf) · [ETSI TS 102 366 – Dolby Digital Plus](https://www.etsi.org/deliver/etsi_ts/102300_102399/102366/01.04.01_60/ts_102366v010401p.pdf)
+
 Le build de travail du 22 novembre a également produit deux ISO BD-J numérotées pour une saison synthétique. Le même jour, le journal libbluray d’une autre fabrication ouverte en dossier dans VLC a confirmé le démarrage automatique après une seconde, le passage du premier titre au deuxième et le retour au menu après le deuxième. Ces essais de développement ne comprennent aucune nouvelle gravure.
 
 La reprise de lecture BD-J a été essayée sur un dossier Blu-ray avec deux processus VLC distincts et un dossier de stockage propre à l’essai. À la deuxième ouverture, le journal libbluray a confirmé le saut à 9,002 secondes. La reprise sur platine reste à vérifier.

@@ -190,7 +190,7 @@ public sealed class CoreUnitTests
         var popupOff = Nav.PopupOff();
         Assert.Equal(Nav.Size, popupOff.Length);
         Assert.Equal(0x11, popupOff[0]);
-        Assert.Equal(0x0B, popupOff[3]);
+        Assert.Equal(0x07, popupOff[3]);
 
         var linkMark = Nav.LinkMark(3);
         Assert.Equal(0x22, linkMark[0]);
@@ -596,6 +596,19 @@ public sealed class CoreUnitTests
         Assert.Contains(report.Lines, line => line.Contains("audio 2"));
         Assert.Contains(report.Lines, line => line.Contains("sous-titre 3"));
         Assert.Contains(report.Lines, line => line.Contains("sous-titres désactivés"));
+    }
+
+    [Fact]
+    public void IgStream_PopupIncludesInMuxTimeoutFieldsBeforeThePage()
+    {
+        var button = new IgButton(1, 0, 0, 1, 1, [0xFFFFFFFFu], null, 1, 1, 1, 1, [Nav.PopupOff()]);
+        var stream = IgStream.Write(1920, 1080, 3, [button], 1, inMuxPopup: true);
+        Assert.Equal(0x18, stream[10]); // Interactive Composition Segment
+        var composition = stream.AsSpan(13, BinaryPrimitives.ReadUInt16BigEndian(stream.AsSpan(11)));
+        var header = composition[12..]; // after the descriptors and composition length
+        Assert.Equal(0x40, header[0]); // in-mux stream model, pop-up UI model
+        Assert.Equal(1, header[14]); // page count, after the two PTS fields and user timeout
+        Assert.Equal(1, BinaryPrimitives.ReadUInt16BigEndian(header[30..])); // first page's selected button
     }
 
     [Fact]

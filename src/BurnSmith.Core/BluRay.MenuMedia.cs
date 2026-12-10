@@ -132,7 +132,6 @@ public static partial class BluRay
         else
         {
             var subWork = Path.Combine(work, $"loop_w_{playlistNumber}");
-            Directory.CreateDirectory(subWork);
             var music = musicFile == null ? null : PrepareMusic(menu, musicFile, seconds, subWork, log);
             var args = new List<string> { "-y", "-v", "warning" };
             SourceInfo? src = null;

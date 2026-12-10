@@ -15,7 +15,7 @@ public sealed record IgButton(int Id, int X, int Y, int W, int H, uint[]? Select
 /// <summary>
 /// The Interactive Graphics stream of a native menu page, as the file tsMuxeR muxes ("S_HDMV/IGS"): one display set = the composition (buttons, their
 /// neighbours and commands), one palette, the pictures, an end mark. Same segments as subtitles (<see cref="PgsStream"/>) under the letters "IG".
-/// The page is always on screen and loaded whole before it shows (stream model 1), so it carries no time-out.
+/// Top menus use a preloaded sub-clip. Pop-ups are multiplexed into the video clip and shown on demand.
 /// </summary>
 public static class IgStream
 {
@@ -36,8 +36,9 @@ public static class IgStream
         int Object(uint[]? picture) => picture == null ? 0xFFFF : pictures.IndexOf(picture);
 
         var page = new BinaryWriterBE();
-        page.U8((byte)(inMuxPopup ? 0x00 : 0x80));    // 0x80 = out-of-mux subClip; 0x00 = in-mux pop-up menu over playing video
-        page.U8(0); page.U16(0);                      // the user never times out
+        page.U8((byte)(inMuxPopup ? 0x40 : 0x80));    // stream model in bit 7, pop-up UI model in bit 6
+        if (inMuxPopup) page.Zero(10);                // composition and selection timeout PTS fields (5 bytes each)
+        page.Zero(3);                                // user timeout duration
         page.U8(1);                                   // one page
         page.U8(0); page.U8(0);                       // page 0, version 0
         page.Zero(8);                                 // every remote key allowed

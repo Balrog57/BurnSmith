@@ -268,6 +268,7 @@ public static partial class BluRay
             log($"warning: the music lasts {length:0} s, so it starts at 0 instead of {start} s");
             start = 0;
         }
+        Directory.CreateDirectory(work);
         var part = Path.Combine(work, "music_part.wav");
         Tools.Run(ffmpeg, ["-y", "-v", "error", "-ss", start.ToString(Inv), "-i", music, "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000", part], log); // -vn: cover art is a video stream
         if (new FileInfo(part).Length < 100_000) throw new InvalidDataException($"{Path.GetFileName(music)}: nothing to play from {start} s"); // looping an empty file never ends

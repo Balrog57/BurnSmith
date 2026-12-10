@@ -949,9 +949,16 @@ static class BdCheck
 
             var film = Clip("hdmvfilm.mkv", "testsrc2=s=1280x720:r=24000/1001:d=6", 48000, Fine, Ac3At48);
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", film, "-map", "0", "-map", "0:a", "-c", "copy", F("hdmv2audio.mkv")]); // two audio tracks: the settings page exists
+            var music = F("hdmv-music.wav");
+            Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=880:r=48000:d=2", music]);
             var log = new List<string>();
-            var bdmv = Path.Combine(Bd("hdmv", [new DiscTitle(F("hdmv2audio.mkv"), Audio: [0, 1], ChapterAt: [0, 2, 4]), new DiscTitle(film, Bonus: true)],
-                                       menu: new MenuDesign { Popup = true }, log: log.Add, hdmv: true), "BDMV");
+            var disc = Bd("hdmv", [new DiscTitle(F("hdmv2audio.mkv"), Audio: [0, 1], ChapterAt: [0, 2, 4]), new DiscTitle(film, Bonus: true)],
+                          menu: new MenuDesign { Popup = true, Loop = true, LoopFile = film, LoopSeconds = 5, Music = music }, log: log.Add, hdmv: true);
+            var bdmv = Path.Combine(disc, "BDMV");
+            var menuClip = Stream(disc, HdmvMenu.FirstClip);
+            Check("HDMV: the WAV is muxed into the animated menu at 48 kHz and lasts through the loop",
+                log.Any(l => l.Contains("music from hdmv-music.wav")) && Look(menuClip) is { Audio: "ac3", SampleRate: 48000 }
+                && Math.Abs(End(menuClip, "a:0") - End(menuClip, "v:0")) < 0.1);
             Check("HDMV: no BD-J on the disc, and the log records the native HDMV pop-up", !new[] { "JAR", "BDJO" }.Any(d => Directory.Exists(Path.Combine(bdmv, d)) && Directory.EnumerateFiles(Path.Combine(bdmv, d)).Any()) && log.Any(l => l.Contains("pop-up")));
             var pages = Directory.GetFiles(Path.Combine(bdmv, "PLAYLIST"), "001??.mpls").Length;
             Check("HDMV: a playlist, a video clip and a graphics clip per page", pages >= 3 && Enumerable.Range(0, pages * 2).All(k => File.Exists(Path.Combine(bdmv, "STREAM", $"{HdmvMenu.FirstClip + k:00000}.m2ts"))), $"{pages} pages");

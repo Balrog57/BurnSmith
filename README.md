@@ -68,6 +68,7 @@ Tout est dans [`docs/`](docs/README.md) :
 | [Modèles de menu](docs/MODELES.md) | d'où viennent les modèles, la bibliothèque, l'état de chacun |
 | [Installer, compiler, ligne de commande](docs/COMPILER-ET-LIGNE-DE-COMMANDE.md) | installateur et mise à jour automatique, compilation, commandes `bd` / `dvd` / `iso` / `burn`, skill IA, vérifications |
 | [Plan de production](docs/PLAN-PRODUCTION.md) | où va le projet, dans quel ordre |
+| [Compatibilité des disques](docs/COMPATIBILITE.md) | essais sur platines et ISO, formats audio et vidéo vérifiés |
 
 ## Reste à faire
 

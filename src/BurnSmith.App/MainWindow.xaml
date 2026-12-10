@@ -312,7 +312,7 @@
                           ToolTip="Disque d'essai : cinq minutes de chaque vidéo, un passage à chaque chapitre. Le menu est complet et le disque est prêt en quelques minutes, dans un dossier à part (son nom finit par _essai), pour le vérifier dans VLC avant la vraie fabrication."/>
             <Button Content="Paramètres avancés" Click="OnAdvanced" Padding="10,5" Margin="0,0,8,0"/>
             <CheckBox x:Name="CompatCheck" Content="Compatibilité maximale" VerticalAlignment="Center"
-                      ToolTip="Ce que toutes les platines lisent : le menu simple (HDMV, pages fixes, sans menu pop-up, pas encore essayé sur une vraie platine) au lieu du menu Java, le son en Dolby Digital (AC-3) avec une piste AC-3 en premier, et la gravure à 2x."/>
+                      ToolTip="Utilise la navigation Blu-ray native HDMV et place une piste Dolby Digital (AC-3) en premier. Les pistes audio à convertir utilisent le repli AC-3 et la gravure prend la vitesse la plus lente proposée."/>
           </WrapPanel>
           <Expander x:Name="BurnTools" Header="Graveur et outils de gravure" Margin="0,8,0,0">
             <WrapPanel Margin="0,6,0,0">
