@@ -20,7 +20,9 @@ public partial class MenuEditorWindow
     /// <summary>The page on show as an element's page: its kind ("scenes2" is "scenes"), so what is dropped belongs to that kind of page.</summary>
     string PageOfCurrent()
     {
-        var kind = new string((current?.Id ?? "root").TakeWhile(char.IsAsciiLetter).ToArray());
+        var id = current?.Id ?? "root";
+        if (id.StartsWith("custom-", StringComparison.Ordinal)) return id;
+        var kind = MenuDesign.PageKind(id);
         return kind is "root" or "scenes" or "bonus" or "settings" or "credits" ? kind : MenuElement.AllPages;
     }
 
@@ -37,8 +39,8 @@ public partial class MenuEditorWindow
         Rebind();
     }
 
-    /// <summary>A library button becomes a button element centred on <paramref name="at"/> (page coordinates): a picture button keeps its picture's proportions.</summary>
-    void AddLibraryButton(ElementLibrary.ButtonItem item, System.Windows.Point at)
+    /// <summary>Places a library button at the drop point or in an available spot when added from the library.</summary>
+    void AddLibraryButton(ElementLibrary.ButtonItem item, Point? at = null)
     {
         int w = 400, h = 110;
         var el = new MenuElement { Kind = "button", Page = PageOfCurrent(), Target = "movie", Size = 44 };
@@ -49,7 +51,7 @@ public partial class MenuEditorWindow
             el.ActiveImage = item.Active == null ? null : ElementLibrary.Reference(item.Active);
             if (MenuRenderer.Size(item.Normal) is { } size)
             {
-                var k = Math.Min(1.0, 600.0 / size.W); // a picture made for a 1080p page stays as it is, a bigger one is brought down
+                var k = Math.Min(1.0, Math.Min(600.0 / size.W, (double)MenuBuilder.H / size.H));
                 w = Math.Max(60, (int)(size.W * k));
                 h = Math.Max(30, (int)(size.H * k));
             }
@@ -61,9 +63,36 @@ public partial class MenuEditorWindow
         }
         el.W = w;
         el.H = h;
-        el.X = (int)Math.Clamp(at.X - w / 2.0, 0, MenuBuilder.W - w);
-        el.Y = (int)Math.Clamp(at.Y - h / 2.0, 0, MenuBuilder.H - h);
+        var spot = at is { } drop
+            ? new Point(Math.Clamp(drop.X - w / 2.0, 0, MenuBuilder.W - w), Math.Clamp(drop.Y - h / 2.0, 0, MenuBuilder.H - h))
+            : FindButtonPosition(w, h);
+        el.X = (int)spot.X;
+        el.Y = (int)spot.Y;
         AddElem(el, settings: false);
+    }
+
+    Point FindButtonPosition(int width, int height)
+    {
+        var id = current?.Id ?? "root";
+        var occupied = (current?.Buttons.Select(button => button.Rect) ?? [])
+            .Concat(working.Elements.Where(element => element.IsButton && !element.Hidden && element.AppliesTo(id))
+                .Select(element => element.Box()))
+            .Select(box => new Rect(box.X, box.Y, box.W, box.H))
+            .ToList();
+        double[] columns = [0.5, 0.25, 0.75];
+        double[] rows = [0.75, 0.9, 0.6, 0.45, 0.3, 0.15];
+        foreach (var row in rows)
+        {
+            foreach (var column in columns)
+            {
+                var candidate = new Rect(
+                    Math.Clamp(MenuBuilder.W * column - width / 2.0, 0, MenuBuilder.W - width),
+                    Math.Clamp(MenuBuilder.H * row - height / 2.0, 0, MenuBuilder.H - height),
+                    width, height);
+                if (!occupied.Any(candidate.IntersectsWith)) return candidate.Location;
+            }
+        }
+        return new Point((MenuBuilder.W - width) / 2.0, Math.Clamp(MenuBuilder.H * 0.75 - height / 2.0, 0, MenuBuilder.H - height));
     }
 
     void OnLibraryDown(object s, System.Windows.Input.MouseButtonEventArgs e)
@@ -84,15 +113,18 @@ public partial class MenuEditorWindow
         finally { dragging = null; }
     }
 
+    bool CanDropLibraryItem => (editorStep == EditorStep.Media && dragging is Element)
+        || (Customizing && dragging is ButtonCard);
+
     void OnStageDragOver(object s, DragEventArgs e)
     {
-        e.Effects = Customizing && dragging is (Element or ButtonCard) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = CanDropLibraryItem ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     void OnStageDrop(object s, DragEventArgs e)
     {
-        if (!Customizing) return;
+        if (!CanDropLibraryItem) return;
         var at = e.GetPosition(StageCanvas);
         switch (dragging)
         {
@@ -104,16 +136,37 @@ public partial class MenuEditorWindow
 
     void OnBgDouble(object s, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject d && System.Windows.Controls.ItemsControl.ContainerFromElement(BgList, d) is ListBoxItem { DataContext: Element picked }) ApplyBackground(picked);
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(BgList, d) is ListBoxItem { DataContext: Element picked })
+            ApplyBackground(picked);
+    }
+
+    void OnBgApplyPage(object s, RoutedEventArgs e)
+    {
+        if (BgList.SelectedItem is Element picked) ApplyPageBackground(picked);
+    }
+
+    void OnBgApplyCommon(object s, RoutedEventArgs e)
+    {
+        if (BgList.SelectedItem is Element picked) ApplyBackground(picked);
     }
 
     void OnBtnDouble(object s, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && System.Windows.Controls.ItemsControl.ContainerFromElement(BtnList, d) is ListBoxItem { DataContext: ButtonCard card })
-            AddLibraryButton(card.Item, new System.Windows.Point(MenuBuilder.W / 2.0, MenuBuilder.H * 0.75));
+            AddLibraryButton(card.Item);
     }
 
-    void OnBtnPick(object s, SelectionChangedEventArgs e) => BtnRemove.IsEnabled = (BtnList.SelectedItem as ButtonCard)?.Item.Removable == true;
+    void OnBtnApply(object s, RoutedEventArgs e)
+    {
+        if (BtnList.SelectedItem is ButtonCard card) AddLibraryButton(card.Item);
+    }
+
+    void OnBtnPick(object s, SelectionChangedEventArgs e)
+    {
+        var card = BtnList.SelectedItem as ButtonCard;
+        BtnApply.IsEnabled = card != null;
+        BtnRemove.IsEnabled = card?.Item.Removable == true;
+    }
 
     /// <summary>Adds a button picture to your library: the picture, then (it may be left out) the one it shows when selected.</summary>
     void OnBtnImport(object s, RoutedEventArgs e)
@@ -200,19 +253,23 @@ public partial class MenuEditorWindow
     void OnPrev(object s, RoutedEventArgs e) => Step(-1);
     void OnNext(object s, RoutedEventArgs e) => Step(1);
 
-    // ---------------------------------------------------------------- the three steps
-    // Yuhan's one window (the page always in place) laid out as TMPGEnc's stages: the bar picks the panel on the right
+    // ---------------------------------------------------------------- menu creation steps
+
+    enum EditorStep { Template, Pages, Media, Elements, Test }
+
+    EditorStep editorStep;
 
     static readonly string[] Hints =
     [
         "Choisissez une vignette pour afficher le modèle avec vos vidéos.",
+        "Choisissez une page sous l’aperçu pour vérifier sa présentation.",
+        "Choisissez le fond et la musique du menu, ou personnalisez la page affichée.",
         "Cliquez un élément pour le régler, déplacez-le avec les flèches ou retirez-le avec Suppr.",
-        "Flèches et Entrée du clavier, ou la télécommande à droite : le menu se parcourt comme sur le disque.",
+        "Démarrez le test du disque, puis utilisez la télécommande ou les flèches et Entrée.",
     ];
 
-    /// <summary>The step on show is the last one: the page as the disc shows it, nothing to grab on it.</summary>
-    bool Previewing => Props.SelectedIndex == Hints.Length - 1;
-    bool Customizing => Props.SelectedIndex == 1;
+    bool Previewing => editorStep == EditorStep.Test;
+    bool Customizing => editorStep == EditorStep.Elements;
 
     string? drawerKind; // "bg" | "btn" | "layers" | null
 
@@ -231,14 +288,37 @@ public partial class MenuEditorWindow
             _ => "Bibliothèque de fonds",
         };
         if (drawerKind == "layers") RefreshLayersDrawer();
-        ElementInspectorPanel.Visibility = !hasDrawer && HasSelection ? Visibility.Visible : Visibility.Collapsed;
-        MenuSettingsPanel.Visibility = !hasDrawer && !HasSelection ? Visibility.Visible : Visibility.Collapsed;
+        var hasInspector = !hasDrawer && Customizing && HasSelection;
+        ElementInspectorPanel.Visibility = hasInspector ? Visibility.Visible : Visibility.Collapsed;
+        MenuSettingsPanel.Visibility = hasDrawer || hasInspector ? Visibility.Collapsed : Visibility.Visible;
+        PageSettings.Visibility = editorStep == EditorStep.Pages ? Visibility.Visible : Visibility.Collapsed;
+        MediaSettings.Visibility = editorStep == EditorStep.Media ? Visibility.Visible : Visibility.Collapsed;
+        ElementSettings.Visibility = Customizing ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void OnBackToMenu(object s, RoutedEventArgs e) => SelectElem(null);
-    void OnOpenBgDrawer(object s, RoutedEventArgs e) { drawerKind = "bg"; ShowStep(1); ShowRightPanel(); }
-    void OnOpenBtnDrawer(object s, RoutedEventArgs e) { drawerKind = "btn"; ShowStep(1); ShowRightPanel(); }
-    void OnCloseDrawer(object s, RoutedEventArgs e) { drawerKind = null; ShowRightPanel(); }
+    FrameworkElement? drawerOpener;
+
+    void OnOpenBgDrawer(object s, RoutedEventArgs e) => OpenLibrary(EditorStep.Media, "bg", BgList, s as FrameworkElement);
+    void OnOpenBtnDrawer(object s, RoutedEventArgs e) => OpenLibrary(EditorStep.Elements, "btn", BtnList, s as FrameworkElement);
+
+    void OpenLibrary(EditorStep step, string kind, ListBox list, FrameworkElement? opener)
+    {
+        ShowStep(step);
+        drawerKind = kind;
+        drawerOpener = opener;
+        ShowRightPanel();
+        if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
+        list.Focus();
+    }
+
+    void OnCloseDrawer(object s, RoutedEventArgs e)
+    {
+        drawerKind = null;
+        ShowRightPanel();
+        if (drawerOpener is { IsVisible: true } opener) opener.Focus(); else Stage.Focus();
+        drawerOpener = null;
+    }
 
     void OnAddMenuClick(object s, RoutedEventArgs e)
     {
@@ -261,38 +341,47 @@ public partial class MenuEditorWindow
 
     void OnStep(object s, RoutedEventArgs e)
     {
-        if (Props != null) ShowStep(int.Parse((string)((FrameworkElement)s).Tag)); // null while the window is being built: its first step is shown by the constructor
+        if (Props != null) ShowStep((EditorStep)int.Parse((string)((FrameworkElement)s).Tag));
     }
 
-    /// <summary>Shows a step (0 Modèle, 1 Personnaliser, 2 Aperçu): its panel, its line of help.</summary>
-    public void ShowStep(int step)
+    void ShowStep(EditorStep step)
     {
-        step = Math.Clamp(step, 0, Hints.Length - 1);
-        if (StepBar.Children[step] is RadioButton bar && bar.IsChecked != true) { bar.IsChecked = true; return; } // comes back here through OnStep
-        Props.SelectedIndex = step;
+        if (StepBar.Children[(int)step] is RadioButton bar && bar.IsChecked != true) { bar.IsChecked = true; return; }
+        if (editorStep != step)
+        {
+            drawerKind = null;
+            drawerOpener = null;
+            MenuSettingsPanel.ScrollToTop();
+        }
+        editorStep = step;
+        Props.SelectedIndex = step == EditorStep.Template ? 0 : Previewing ? 2 : 1;
         if (!Previewing && previewStarted)
         {
             StopDiscPreview();
             if (IsPreviewingPopup) ClosePreviewPopup();
             UpdatePreviewControls();
         }
-        Hint.Text = Loc.T(Hints[step]);
-        BackStep.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
-        BackStep.Content = Loc.T(step == 1 ? "◂ Modèle" : "◂ Personnaliser");
+        Hint.Text = Loc.T(Hints[(int)step]);
+        BackStep.Visibility = step == EditorStep.Template ? Visibility.Collapsed : Visibility.Visible;
+        BackStep.Content = Loc.T("Précédent");
         NextStep.Visibility = Previewing ? Visibility.Collapsed : Visibility.Visible;
-        NextStep.Content = Loc.T(step == 0 ? "Personnaliser ▸" : "Tester le menu ▸");
-        ApplyMenu.IsDefault = Previewing;
+        NextStep.Content = Loc.T(step switch
+        {
+            EditorStep.Template => "Régler les pages ▸",
+            EditorStep.Pages => "Choisir le fond et la musique ▸",
+            EditorStep.Media => "Modifier les textes et boutons ▸",
+            _ => "Tester le menu ▸",
+        });
         ApplyMenu.Style = (Style)FindResource(Previewing ? "Primary" : typeof(Button));
         EditToolbar.Visibility = Customizing ? Visibility.Visible : Visibility.Collapsed;
-        SafeToggle.Visibility = step == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (!Customizing) drawerKind = null;
+        SafeToggle.Visibility = step == EditorStep.Template ? Visibility.Collapsed : Visibility.Visible;
         ShowRightPanel();
         if (!Customizing && HasSelection) SelectElem(null); else DrawStage();
-        if (Previewing) Stage.Focus(); // the keyboard's arrows walk the menu at once
+        if (Previewing) PreviewStartButton.Focus();
     }
 
-    void OnBackStep(object s, RoutedEventArgs e) => ShowStep(Props.SelectedIndex - 1);
-    void OnNextStep(object s, RoutedEventArgs e) => ShowStep(Props.SelectedIndex + 1);
+    void OnBackStep(object s, RoutedEventArgs e) { if (editorStep != EditorStep.Template) ShowStep(editorStep - 1); }
+    void OnNextStep(object s, RoutedEventArgs e) { if (!Previewing) ShowStep(editorStep + 1); }
 
     /// <summary>The disc's behaviour (« Lecture du disque », also in Paramètres avancés): given by the main window, read back by it after OK.</summary>
     public PlaybackOptions Playback { get; set; } = new();
@@ -315,10 +404,10 @@ public partial class MenuEditorWindow
         return true;
     }
 
-    /// <summary>For the off-screen snapshot: the remote's keys pressed one after the other on the Aperçu step ("Right,Enter").</summary>
+    /// <summary>For the off-screen snapshot: the remote's keys pressed one after the other on the Test step ("Right,Enter").</summary>
     public async Task TryRemote(string keys)
     {
-        ShowStep(Hints.Length - 1);
+        ShowStep(EditorStep.Test);
         foreach (var key in keys.Split(',', StringSplitOptions.TrimEntries))
         {
             if (key.StartsWith("Audio", StringComparison.Ordinal) && int.TryParse(key.AsSpan(5), out var track))
@@ -333,7 +422,10 @@ public partial class MenuEditorWindow
         var key = (string)((FrameworkElement)s).Tag;
         switch (key)
         {
-            case "Start": StartDiscPreview(); break;
+            case "Start":
+                StartDiscPreview();
+                Stage.Focus();
+                break;
             case "End": FinishPreviewTitle(); break;
             case "Menu": ShowDiscMenu(); break;
             case "Popup": ShowPreviewPopup(); break;
@@ -480,7 +572,13 @@ public partial class MenuEditorWindow
     }
 
     /// <summary>A click on a background only selects it (so it can be removed); a double click or a drop on the page applies it.</summary>
-    void OnBgPick(object s, SelectionChangedEventArgs e) => BgRemove.IsEnabled = (BgList.SelectedItem as Element)?.Removable == true;
+    void OnBgPick(object s, SelectionChangedEventArgs e)
+    {
+        var selected = BgList.SelectedItem as Element;
+        BgApplyPage.IsEnabled = selected != null;
+        BgApplyCommon.IsEnabled = selected != null;
+        BgRemove.IsEnabled = selected?.Removable == true;
+    }
 
     /// <summary>Adds pictures to your library (a copy is kept in %APPDATA%\BurnSmith\library) and uses the last one.</summary>
     void OnBg(object s, RoutedEventArgs e)
@@ -496,9 +594,14 @@ public partial class MenuEditorWindow
                 {
                     var (comp, layers) = PsdReader.Read(file);
                     var png = comp ?? layers.FirstOrDefault()?.Png ?? throw new InvalidDataException("Le fichier PSD ne contient aucune image composite ni calque visible.");
-                    var tmp = Path.Combine(Path.GetTempPath(), Path.GetFileNameWithoutExtension(file) + ".png");
+                    var directory = Directory.CreateTempSubdirectory("BurnSmith-bg-");
+                    var tmp = Path.Combine(directory.FullName, Path.GetFileNameWithoutExtension(file) + ".png");
                     try { File.WriteAllBytes(tmp, png); added.Add(ElementLibrary.Import(tmp)); }
-                    finally { try { File.Delete(tmp); } catch (IOException) { } }
+                    finally
+                    {
+                        try { File.Delete(tmp); directory.Delete(); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    }
                 }
                 else added.Add(ElementLibrary.Import(file));
             }
@@ -550,7 +653,11 @@ public partial class MenuEditorWindow
         try
         {
             ElementLibrary.Remove(mine);
-            working.BackgroundImage = null;
+            if (string.Equals(ElementLibrary.Resolve(working.BackgroundImage), mine.Path, StringComparison.OrdinalIgnoreCase))
+                working.BackgroundImage = null;
+            foreach (var section in working.PageBackgrounds.Keys.ToArray())
+                if (string.Equals(ElementLibrary.Resolve(working.PageBackgrounds[section]), mine.Path, StringComparison.OrdinalIgnoreCase))
+                    working.PageBackgrounds.Remove(section);
             LoadBackgrounds();
             Dirty();
         }
@@ -568,13 +675,20 @@ public partial class MenuEditorWindow
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            working.PageBackgrounds[MenuDesign.PageKind(current.Id)] = ElementLibrary.Reference(ElementLibrary.Import(dlg.FileName).Path);
-            Dirty();
+            ApplyPageBackground(ElementLibrary.Import(dlg.FileName));
+            LoadBackgrounds();
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, ex.Message, "BurnSmith");
         }
+    }
+
+    void ApplyPageBackground(Element picture)
+    {
+        if (current == null) return;
+        working.PageBackgrounds[MenuDesign.PageKind(current.Id)] = ElementLibrary.Reference(picture.Path);
+        Dirty();
     }
 
     void OnPageBgClear(object s, RoutedEventArgs e)

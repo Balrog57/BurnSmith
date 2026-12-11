@@ -45,7 +45,7 @@
     </Style>
   </Window.Resources>
 
-  <!-- Direct 3-step workflow (Modèle · Personnaliser · Aperçu), contextual element inspector on click, library drawer on demand -->
+  <!-- The preview stays on screen as the user moves through the five steps. -->
   <Grid Margin="20">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
@@ -57,10 +57,12 @@
       <ColumnDefinition Width="420"/>
     </Grid.ColumnDefinitions>
 
-    <UniformGrid x:Name="StepBar" Grid.ColumnSpan="2" Columns="3" Margin="0,0,-8,14">
+    <UniformGrid x:Name="StepBar" Grid.ColumnSpan="2" Columns="5" Margin="0,0,-8,14">
       <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="0" Content="1 · Modèle" IsChecked="True" Checked="OnStep" ToolTip="Choisir l'habillage du menu parmi les modèles"/>
-      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="1" Content="2 · Personnaliser" Checked="OnStep" ToolTip="Titre, fond, musique, présentation et éléments de chaque page"/>
-      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="2" Content="3 · Aperçu" Checked="OnStep" ToolTip="Parcourir le menu comme avec la télécommande"/>
+      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="1" Content="2 · Pages" Checked="OnStep" ToolTip="Organiser les pages, les chapitres et le pop-up"/>
+      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="2" Content="3 · Fond et musique" Checked="OnStep" ToolTip="Choisir une image, une vidéo ou une musique pour le menu"/>
+      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="3" Content="4 · Textes et boutons" Checked="OnStep" ToolTip="Modifier les textes et choisir les boutons du menu"/>
+      <RadioButton Style="{StaticResource Step}" GroupName="step" Tag="4" Content="5 · Tester" Checked="OnStep" ToolTip="Parcourir le menu comme avec la télécommande"/>
     </UniformGrid>
 
     <DockPanel Grid.Row="1" Margin="0,0,16,0">
@@ -117,7 +119,7 @@
         </TextBlock.Style>
       </TextBlock>
       <TextBlock x:Name="Hint" DockPanel.Dock="Bottom" TextWrapping="Wrap" Opacity="0.65" Margin="0,6,0,0"/>
-      <ListBox x:Name="PageStrip" DockPanel.Dock="Bottom" Margin="0,10,0,0" Height="96" SelectionChanged="OnStripPick"
+      <ListBox x:Name="PageStrip" DockPanel.Dock="Bottom" Margin="0,10,0,0" Height="96" SelectionChanged="OnStripPick" AutomationProperties.Name="Pages du menu"
                ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
         <ListBox.ItemsPanel>
           <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
@@ -242,318 +244,330 @@
         </DockPanel>
       </TabItem>
 
-      <!-- 2 · Personnaliser (réglages du menu · inspecteur contextuel · tiroir bibliothèque) -->
+      <!-- Pages, fond et musique, textes et boutons partagent le même volet. -->
       <TabItem>
         <Grid>
           <!-- Vue A : réglages du menu (essentiel visible + accordéons avancés) -->
           <ScrollViewer x:Name="MenuSettingsPanel" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,8,12">
-              <TextBlock Text="Titre et langue" Style="{StaticResource Head}" Margin="0,0,0,6"/>
-              <TextBlock Text="Titre du menu" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
-              <TextBox x:Name="TitleBox" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
-              <StackPanel x:Name="ZonePanel"/>
-              <TextBlock Text="Langue du menu" Style="{StaticResource Caption}"/>
-              <ComboBox x:Name="LanguageBox" SelectionChanged="OnPickLanguage" DisplayMemberPath="Label" SelectedValuePath="Value" HorizontalAlignment="Stretch" AutomationProperties.Name="Langue du menu"
-                        ToolTip="Tous les mots du menu en français ou en anglais. Un mot que vous avez écrit vous-même est gardé."/>
+              <StackPanel x:Name="PageSettings" Visibility="Collapsed">
+                <TextBlock Text="Organisation des pages" Style="{StaticResource Head}" Margin="0,0,0,6"/>
+                <TextBlock Text="Affichage des scènes" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
+                <ComboBox x:Name="SceneModeBox" SelectionChanged="OnPickSceneMode" HorizontalAlignment="Stretch" AutomationProperties.Name="Affichage des scènes"
+                          ToolTip="Choisit la mise en page des chapitres ou épisodes (grille avec vignettes, texte seul, liste ou accès direct).">
+                  <ComboBoxItem Content="Grille avec vignettes"/>
+                  <ComboBoxItem Content="Grille texte seul"/>
+                  <ComboBoxItem Content="Liste sans vignettes (selon le modèle)"/>
+                  <ComboBoxItem Content="Chapitres directement en menu principal"/>
+                </ComboBox>
+                <StackPanel x:Name="GridLook" Margin="0,6,0,0">
+                  <DockPanel Margin="0,2,0,0">
+                    <TextBlock Text="Chapitres / épisodes par page" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,10,0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                      <ComboBox x:Name="ColsBox" SelectedItem="{Binding Cols}" Width="62" AutomationProperties.Name="Colonnes"/>
+                      <TextBlock Text="×" Margin="6,0" VerticalAlignment="Center"/>
+                      <ComboBox x:Name="RowsBox" SelectedItem="{Binding Rows}" Width="62" AutomationProperties.Name="Lignes"/>
+                    </StackPanel>
+                  </DockPanel>
+                </StackPanel>
+                <TextBlock x:Name="GridNote" Text="Ce modèle fixe lui-même le nombre de cases par page." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                <CheckBox x:Name="PopupBox" Content="Menu pop-up par-dessus le film (Blu-ray)" IsChecked="{Binding Popup}" Margin="0,8,0,0"
+                          ToolTip="La touche Pop-up de la télécommande ouvre un petit menu sans arrêter le film"/>
+                <TextBlock Text="Lecture du disque" Style="{StaticResource Caption}"/>
+                <ComboBox x:Name="PlayModeBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Lecture du disque">
+                  <ComboBoxItem Content="Afficher le menu, puis lire toutes les vidéos à la suite"/>
+                  <ComboBoxItem Content="Lire la première vidéo dès l'insertion, puis les suivantes"/>
+                  <ComboBoxItem Content="Afficher le menu, y revenir à la fin de chaque vidéo"/>
+                </ComboBox>
+                <WrapPanel Margin="0,12,0,0">
+                  <Button Content="Ajouter un sous-menu…" Click="OnAddSubmenu" Margin="0,0,6,6"/>
+                  <Button x:Name="RenamePageSubmenu" Content="Renommer le sous-menu" Click="OnRenameSubmenu" Visibility="Collapsed" Margin="0,0,6,6"/>
+                  <Button x:Name="RemovePageSubmenu" Content="Retirer le sous-menu" Click="OnRemoveSubmenu" Visibility="Collapsed" Margin="0,0,0,6"/>
+                </WrapPanel>
 
-              <TextBlock Text="Fond et musique" Style="{StaticResource Head}"/>
-              <WrapPanel Margin="0,0,0,4">
-                <Button Content="Galerie de fonds…" Click="OnOpenBgDrawer" Margin="0,0,6,6"
-                        ToolTip="Ouvre le tiroir des fonds fournis et de vos images importées"/>
-                <Button Content="Importer…" Click="OnBg" Margin="0,0,6,6"/>
-                <Button Content="Cette page…" Click="OnPageBg" Margin="0,0,6,6"
-                        ToolTip="Une image de fond pour ce genre de page ; les autres gardent le fond du modèle"/>
-                <Button x:Name="PageBgClear" Content="Fond commun" Click="OnPageBgClear" Margin="0,0,6,6"/>
-                <Button Content="Aucun" Click="OnBgClear" Margin="0,0,0,6" ToolTip="Revient au dégradé de couleurs"/>
-              </WrapPanel>
-              <CheckBox x:Name="LoopBox" Content="Menu animé : vidéo en boucle derrière les boutons" Margin="0,4,0,0"
-                        Checked="OnPageMediaChanged" Unchecked="OnPageMediaChanged"/>
-              <DockPanel Margin="0,6,0,0">
-                <TextBlock Text="Vidéo" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
-                <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnLoopFile" AutomationProperties.Name="Choisir la vidéo du menu"/>
-                <TextBox x:Name="LoopFileBox" TextChanged="OnPageMediaChanged" ToolTip="Vide = le premier film"/>
-              </DockPanel>
-              <DockPanel Margin="0,6,0,0">
-                <TextBlock Text="Musique" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
-                <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnMusic" AutomationProperties.Name="Choisir la musique"/>
-                <TextBox x:Name="MusicFileBox" TextChanged="OnPageMediaChanged" ToolTip="Vide = aucune musique"/>
-              </DockPanel>
-              <DockPanel Margin="0,6,0,0">
-                <TextBlock Text="Volume" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
-                <TextBlock Text="{Binding Value, ElementName=MusicVolumeSlider, StringFormat={}{0:0} %}" Width="46" DockPanel.Dock="Right" TextAlignment="Right" VerticalAlignment="Center"/>
-                <Slider x:Name="MusicVolumeSlider" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnPageMediaChanged" AutomationProperties.Name="Volume de la musique"/>
-              </DockPanel>
-              <CheckBox x:Name="PageMediaScopeBox" Content="Appliquer vidéo/musique à cette page seulement" Margin="0,8,0,0"
-                        Checked="OnPageMediaScopeChanged" Unchecked="OnPageMediaScopeChanged"
-                        ToolTip="Cochez pour associer une vidéo animée ou une musique différente uniquement à la page affichée"/>
-
-              <TextBlock Text="Présentation" Style="{StaticResource Head}"/>
-              <TextBlock Text="Affichage des scènes" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
-              <ComboBox x:Name="SceneModeBox" SelectionChanged="OnPickSceneMode" HorizontalAlignment="Stretch" AutomationProperties.Name="Affichage des scènes"
-                        ToolTip="Choisit la mise en page des chapitres ou épisodes (grille avec vignettes, texte seul, liste ou accès direct).">
-                <ComboBoxItem Content="Grille avec vignettes"/>
-                <ComboBoxItem Content="Grille texte seul"/>
-                <ComboBoxItem Content="Liste sans vignettes (selon le modèle)"/>
-                <ComboBoxItem Content="Chapitres directement en menu principal"/>
-              </ComboBox>
-              <StackPanel x:Name="GridLook" Margin="0,6,0,0">
-                <DockPanel Margin="0,2,0,0">
-                  <TextBlock Text="Chapitres / épisodes par page" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,10,0"/>
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <ComboBox x:Name="ColsBox" SelectedItem="{Binding Cols}" Width="62" AutomationProperties.Name="Colonnes"/>
-                    <TextBlock Text="×" Margin="6,0" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="RowsBox" SelectedItem="{Binding Rows}" Width="62" AutomationProperties.Name="Lignes"/>
-                  </StackPanel>
-                </DockPanel>
-              </StackPanel>
-              <TextBlock x:Name="GridNote" Text="Ce modèle fixe lui-même le nombre de cases par page." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
-              <Button x:Name="ConvertFreeButton" Content="Convertir cette page en composition libre" Click="OnConvertFree" Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                      ToolTip="Transforme les boutons et zones du modèle sur cette page en éléments libres entièrement modifiables"/>
-              <CheckBox x:Name="PopupBox" Content="Menu pop-up par-dessus le film (Blu-ray)" IsChecked="{Binding Popup}" Margin="0,8,0,0"
-                        ToolTip="La touche Pop-up de la télécommande ouvre un petit menu sans arrêter le film"/>
-              <TextBlock Text="Lecture du disque" Style="{StaticResource Caption}"/>
-              <ComboBox x:Name="PlayModeBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Lecture du disque">
-                <ComboBoxItem Content="Afficher le menu, puis lire toutes les vidéos à la suite"/>
-                <ComboBoxItem Content="Lire la première vidéo dès l'insertion, puis les suivantes"/>
-                <ComboBoxItem Content="Afficher le menu, y revenir à la fin de chaque vidéo"/>
-              </ComboBox>
-
-              <!-- Accordéons : tous les réglages avancés accessibles en un clic -->
-              <Expander Header="Style et couleurs avancés" Style="{StaticResource AdvExpander}">
-                <StackPanel Margin="0,6,0,4">
-                  <TextBlock x:Name="LookNote" Text="Ce modèle fixe l'apparence : police, couleurs, fond et libellés des boutons viennent de ses images." TextWrapping="Wrap" Opacity="0.65" Visibility="Collapsed"/>
-                  <Button x:Name="Detach" Content="Composer à partir de ce fond" Margin="0,8,0,0" HorizontalAlignment="Stretch" Visibility="Collapsed" Click="OnDetach"
-                          ToolTip="Garde le fond de ce modèle (sans le copier) et ouvre la police, les boutons, la grille et les couleurs."/>
-                  <StackPanel x:Name="Look">
-                    <TextBlock Text="Police" Style="{StaticResource Caption}" Margin="0,2,0,3"/>
-                    <ComboBox x:Name="FontBox" IsEditable="True" Text="{Binding Font, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="Style des boutons" Style="{StaticResource Caption}"/>
-                    <ComboBox x:Name="StyleBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ButtonStyle}" HorizontalAlignment="Stretch"/>
-                    <CheckBox Content="Coins carrés" IsChecked="{Binding Square}" Margin="0,4,0,0"/>
-                    <TextBlock Text="Surbrillance du bouton choisi" Style="{StaticResource Caption}"/>
-                    <ComboBox x:Name="HlBox" SelectionChanged="OnPickHighlight" DisplayMemberPath="Label" SelectedValuePath="Value"/>
-                    <StackPanel x:Name="BdCursorPanel">
-                      <TextBlock Text="Curseur animé BD-J" Style="{StaticResource Caption}"/>
+                <Expander Header="Structure, pop-up et BD-J" Style="{StaticResource AdvExpander}">
+                  <StackPanel Margin="0,6,0,4">
+                    <CheckBox Content="Aperçu du film sur le menu principal" IsChecked="{Binding ShowPreview}" Margin="0,0,0,4"/>
+                    <CheckBox Content="Vignettes animées" IsChecked="{Binding AnimatedThumbs}" Margin="0,4,0,0"
+                              ToolTip="Un extrait vidéo du chapitre ou de l'épisode tourne dans chaque vignette (DVD et Blu-ray)"/>
+                    <CheckBox Content="Pas de menu principal : les chapitres d'abord" IsChecked="{Binding ScenesOnly}" Margin="0,4,0,0" ToolTip="La première page de chapitres ou d'épisodes sert de menu"/>
+                    <CheckBox Content="Série : pas de case pour la première vidéo" IsChecked="{Binding SkipFirstScene}" Margin="0,4,0,0" ToolTip="« Tout lire » la joue"/>
+                    <CheckBox Content="Page Bonus en texte, sans vignettes" IsChecked="{Binding BonusText}" Margin="0,4,0,0"/>
+                    <StackPanel x:Name="PopupSettingsGroup">
+                    <TextBlock Text="Fond sombre du pop-up BD-J" Style="{StaticResource Caption}"/>
+                    <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PopupShade}"
+                            ToolTip="Augmente l’opacité du fond du pop-up pour améliorer la lisibilité du texte sur le film."/>
+                    <StackPanel IsEnabled="{Binding IsChecked, ElementName=PopupBox}" Margin="0,4,0,0">
+                      <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="10"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <TextBlock Text="Position du pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                          <ComboBox x:Name="PopDockBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupLayout.Dock}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                          <TextBlock Text="Style boutons pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                          <ComboBox x:Name="PopLookBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupLayout.ButtonLook}"/>
+                        </StackPanel>
+                      </Grid>
+                      <DockPanel Margin="0,6,0,0">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding PopupLayout.Fill}"/>
+                        <TextBlock Text="Fond pop-up" Width="88" VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding PopupLayout.Fill, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="10"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <TextBlock Text="Hauteur barre pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                          <Slider Minimum="140" Maximum="500" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding PopupLayout.BarHeight}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                          <TextBlock Text="Largeur boutons pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
+                          <Slider Minimum="180" Maximum="520" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding PopupLayout.ButtonWidth}"/>
+                        </StackPanel>
+                      </Grid>
+                      <UniformGrid Columns="2" Margin="0,6,0,0">
+                        <CheckBox Content="Bouton Reprendre" IsChecked="{Binding PopupLayout.ShowResume}" Margin="0,2"/>
+                        <CheckBox Content="Bouton Chapitres" IsChecked="{Binding PopupLayout.ShowChapters}" Margin="0,2"/>
+                        <CheckBox Content="Bouton Réglages" IsChecked="{Binding PopupLayout.ShowSettings}" Margin="0,2"/>
+                        <CheckBox Content="Bouton Menu" IsChecked="{Binding PopupLayout.ShowMainMenu}" Margin="0,2"/>
+                      </UniformGrid>
+                    </StackPanel>
+                    <DockPanel Margin="0,8,0,0" IsEnabled="{Binding IsChecked, ElementName=PopupBox}">
+                      <TextBlock Text="Bouton reprendre" Width="150" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                      <TextBox Text="{Binding ResumeLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,4,0,0" IsEnabled="{Binding IsChecked, ElementName=PopupBox}">
+                      <TextBlock Text="Bouton menu principal" Width="150" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                      <TextBox Text="{Binding MainMenuLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="SoundSettingsPanel" Margin="0,8,0,0">
+                      <TextBlock Text="Bruitages des boutons (Blu-ray)" Style="{StaticResource Caption}" Margin="0,4,0,3"/>
                       <DockPanel>
-                        <Button x:Name="CursorCustomBtn" Content="PNG…" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="8,4" Click="OnPickCursorFrames" Visibility="Collapsed"
-                                ToolTip="Choisir plusieurs images PNG (2 ou plus) pour animer le curseur sur Blu-ray"/>
-                        <ComboBox x:Name="CursorPresetBox" SelectionChanged="OnPickCursorPreset" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                  ToolTip="Curseur animé affiché sur le bouton sélectionné (Blu-ray BD-J)"/>
+                        <Button Content="🔊 Écouter" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="8,4" Click="OnPreviewSound"
+                                ToolTip="Écouter un aperçu des bruitages télécommande sur ce PC"/>
+                        <ComboBox x:Name="SoundPackBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="OnPickSoundPack"/>
                       </DockPanel>
+                      <TextBlock Text="Volume des bruitages (%)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Sounds.Volume}"/>
+                      <StackPanel x:Name="SoundCustomPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                        <DockPanel Margin="0,2">
+                          <Button Content="Déplacement…" Width="104" DockPanel.Dock="Left" Click="OnPickMoveWav"/>
+                          <TextBox Text="{Binding Sounds.MoveWav, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,4,0,0">
+                          <Button Content="Validation…" Width="104" DockPanel.Dock="Left" Click="OnPickSelectWav"/>
+                          <TextBox Text="{Binding Sounds.SelectWav, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
+                        </DockPanel>
+                      </StackPanel>
                     </StackPanel>
-                    <TextBlock Text="Couleurs (#RRGGBB)" Style="{StaticResource Caption}"/>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding Top}"/>
-                      <TextBlock Text="Fond haut" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding Top, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding Bottom}"/>
-                      <TextBlock Text="Fond bas" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding Bottom, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding TextColor}"/>
-                      <TextBlock Text="Texte" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding TextColor, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding Accent}"/>
-                      <TextBlock Text="Sélection" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding Accent, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding SelectionColor}"/>
-                      <TextBlock Text="Sélection (2e)" Width="90" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding SelectionColor, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <TextBlock Text="Transparence de la sélection (%)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding SelectionOpacity}"/>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding CardFill}"/>
-                      <TextBlock Text="Cartes" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding CardFill, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,2">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding Glow}"/>
-                      <TextBlock Text="Halo" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding Glow, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <TextBlock Text="Assombrir le fond (%)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="0" Maximum="80" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Dim}"/>
-                    <TextBlock Text="Angle du dégradé (°)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="0" Maximum="360" TickFrequency="15" IsSnapToTickEnabled="True" Value="{Binding GradientAngle}"
-                            ToolTip="Orientation du dégradé entre la couleur haute et la couleur basse (0° = horizontal, 90° = vertical)"/>
+                    <StackPanel x:Name="BdOnlyStructurePanel">
+                      <TextBlock Text="Fondu entre les pages BD-J (ms, 0 = aucun)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="0" Maximum="500" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding PageFadeMs}"/>
+                      <TextBlock Text="Luminosité des graphismes en HDR (nits, 203 = standard)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="80" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding HdrGraphicsNits}"
+                              ToolTip="Calibre la luminance des menus et du pop-up sur les téléviseurs HDR (203 nits = référence SDR-dans-HDR ITU-R BT.2408)."/>
+                      <TextBlock Text="Titre du disque par langue, Blu-ray (ex. fra: Mon disque)" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                      <TextBox Text="{Binding TitlesByLanguage, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                    <TextBlock Text="Page Crédits (une ligne par rangée, vide = aucune)" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                    <TextBox Text="{Binding Credits, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Texte des crédits"/>
+                    <TextBlock Text="La page Langues (audio et sous-titres) et la page Bonus se créent d'elles-mêmes quand le disque a plusieurs pistes ou des bonus." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
                   </StackPanel>
-                  <TextBlock Text="Flouter l'image de fond" Style="{StaticResource Caption}"/>
-                  <Slider Minimum="0" Maximum="40" TickFrequency="2" IsSnapToTickEnabled="True" Value="{Binding BackgroundBlur}" AutomationProperties.Name="Flouter l'image de fond"/>
-                </StackPanel>
-              </Expander>
+                </Expander>
+              </StackPanel>
+              <StackPanel x:Name="MediaSettings" Visibility="Collapsed">
+                <TextBlock Text="Fond et musique" Style="{StaticResource Head}" Margin="0,0,0,6"/>
+                <WrapPanel Margin="0,0,0,4">
+                  <Button Content="Bibliothèque de fonds…" Click="OnOpenBgDrawer" Margin="0,0,6,6" Style="{StaticResource Primary}"
+                          ToolTip="Ouvre le tiroir des fonds fournis et de vos images importées"/>
+                  <Button Content="Importer un fond commun…" Click="OnBg" Margin="0,0,6,6"/>
+                  <Button Content="Fond de la section…" Click="OnPageBg" Margin="0,0,6,6"
+                          ToolTip="Choisit une image pour cette section, par exemple pour toutes les pages de chapitres."/>
+                  <Button x:Name="PageBgClear" Content="Rétablir le fond commun" Click="OnPageBgClear" Margin="0,0,6,6"/>
+                  <Button Content="Aucun" Click="OnBgClear" Margin="0,0,0,6" ToolTip="Revient au dégradé de couleurs"/>
+                </WrapPanel>
+                <CheckBox x:Name="LoopBox" Content="Menu animé : vidéo en boucle derrière les boutons" Margin="0,4,0,0"
+                          Checked="OnPageMediaChanged" Unchecked="OnPageMediaChanged"/>
+                <DockPanel Margin="0,6,0,0">
+                  <TextBlock Text="Vidéo" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
+                  <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnLoopFile" AutomationProperties.Name="Choisir la vidéo du menu"/>
+                  <TextBox x:Name="LoopFileBox" AutomationProperties.Name="Vidéo du menu animé" TextChanged="OnPageMediaChanged" ToolTip="Vide = le premier film"/>
+                </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                  <TextBlock Text="Musique" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
+                  <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnMusic" AutomationProperties.Name="Choisir la musique"/>
+                  <TextBox x:Name="MusicFileBox" AutomationProperties.Name="Musique du menu" TextChanged="OnPageMediaChanged" ToolTip="Vide = aucune musique"/>
+                </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                  <TextBlock Text="Volume" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
+                  <TextBlock Text="{Binding Value, ElementName=MusicVolumeSlider, StringFormat={}{0:0} %}" Width="46" DockPanel.Dock="Right" TextAlignment="Right" VerticalAlignment="Center"/>
+                  <Slider x:Name="MusicVolumeSlider" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnPageMediaChanged" AutomationProperties.Name="Volume de la musique"/>
+                </DockPanel>
+                <CheckBox x:Name="PageMediaScopeBox" Content="Appliquer vidéo/musique à cette page seulement" Margin="0,8,0,0"
+                          Checked="OnPageMediaScopeChanged" Unchecked="OnPageMediaScopeChanged"
+                          ToolTip="Cochez pour associer une vidéo animée ou une musique différente uniquement à la page affichée"/>
 
-              <Expander Header="Structure, pop-up et BD-J" Style="{StaticResource AdvExpander}">
-                <StackPanel Margin="0,6,0,4">
-                  <CheckBox Content="Aperçu du film sur le menu principal" IsChecked="{Binding ShowPreview}" Margin="0,0,0,4"/>
-                  <CheckBox Content="Vignettes animées" IsChecked="{Binding AnimatedThumbs}" Margin="0,4,0,0"
-                            ToolTip="Un extrait vidéo du chapitre ou de l'épisode tourne dans chaque vignette (DVD et Blu-ray)"/>
-                  <CheckBox Content="Pas de menu principal : les chapitres d'abord" IsChecked="{Binding ScenesOnly}" Margin="0,4,0,0" ToolTip="La première page de chapitres ou d'épisodes sert de menu"/>
-                  <CheckBox Content="Série : pas de case pour la première vidéo" IsChecked="{Binding SkipFirstScene}" Margin="0,4,0,0" ToolTip="« Tout lire » la joue"/>
-                  <CheckBox Content="Page Bonus en texte, sans vignettes" IsChecked="{Binding BonusText}" Margin="0,4,0,0"/>
-                  <StackPanel x:Name="PopupSettingsGroup">
-                  <TextBlock Text="Fond sombre du pop-up BD-J" Style="{StaticResource Caption}"/>
-                  <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PopupShade}"
-                          ToolTip="Augmente l’opacité du fond du pop-up pour améliorer la lisibilité du texte sur le film."/>
-                  <StackPanel IsEnabled="{Binding IsChecked, ElementName=PopupBox}" Margin="0,4,0,0">
-                    <Grid Margin="0,4,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <StackPanel>
-                        <TextBlock Text="Position du pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                        <ComboBox x:Name="PopDockBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupLayout.Dock}"/>
-                      </StackPanel>
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="Style boutons pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                        <ComboBox x:Name="PopLookBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupLayout.ButtonLook}"/>
-                      </StackPanel>
-                    </Grid>
-                    <DockPanel Margin="0,6,0,0">
-                      <Border Style="{StaticResource Swatch}" Background="{Binding PopupLayout.Fill}"/>
-                      <TextBlock Text="Fond pop-up" Width="88" VerticalAlignment="Center"/>
-                      <TextBox Text="{Binding PopupLayout.Fill, UpdateSourceTrigger=PropertyChanged}"/>
+                <Expander Header="Réglages fins vidéo et musique" Style="{StaticResource AdvExpander}">
+                  <StackPanel Margin="0,6,0,4">
+                    <DockPanel Margin="0,2">
+                      <TextBlock Text="Début de la vidéo (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                      <TextBox Text="{Binding LoopStart, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
-                    <Grid Margin="0,4,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <StackPanel>
-                        <TextBlock Text="Hauteur barre pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                        <Slider Minimum="140" Maximum="500" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding PopupLayout.BarHeight}"/>
-                      </StackPanel>
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="Largeur boutons pop-up" Style="{StaticResource Caption}" Margin="0,0,0,2"/>
-                        <Slider Minimum="180" Maximum="520" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding PopupLayout.ButtonWidth}"/>
-                      </StackPanel>
-                    </Grid>
-                    <UniformGrid Columns="2" Margin="0,6,0,0">
-                      <CheckBox Content="Bouton Reprendre" IsChecked="{Binding PopupLayout.ShowResume}" Margin="0,2"/>
-                      <CheckBox Content="Bouton Chapitres" IsChecked="{Binding PopupLayout.ShowChapters}" Margin="0,2"/>
-                      <CheckBox Content="Bouton Réglages" IsChecked="{Binding PopupLayout.ShowSettings}" Margin="0,2"/>
-                      <CheckBox Content="Bouton Menu" IsChecked="{Binding PopupLayout.ShowMainMenu}" Margin="0,2"/>
-                    </UniformGrid>
-                  </StackPanel>
-                  <DockPanel Margin="0,8,0,0" IsEnabled="{Binding IsChecked, ElementName=PopupBox}">
-                    <TextBlock Text="Bouton reprendre" Width="150" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                    <TextBox Text="{Binding ResumeLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  <DockPanel Margin="0,4,0,0" IsEnabled="{Binding IsChecked, ElementName=PopupBox}">
-                    <TextBlock Text="Bouton menu principal" Width="150" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                    <TextBox Text="{Binding MainMenuLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  </StackPanel>
-                  <StackPanel x:Name="SoundSettingsPanel" Margin="0,8,0,0">
-                    <TextBlock Text="Bruitages des boutons (Blu-ray)" Style="{StaticResource Caption}" Margin="0,4,0,3"/>
-                    <DockPanel>
-                      <Button Content="🔊 Écouter" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="8,4" Click="OnPreviewSound"
-                              ToolTip="Écouter un aperçu des bruitages télécommande sur ce PC"/>
-                      <ComboBox x:Name="SoundPackBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectionChanged="OnPickSoundPack"/>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Text="Début de la musique (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                      <TextBox Text="{Binding MusicStart, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
-                    <TextBlock Text="Volume des bruitages (%)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Sounds.Volume}"/>
-                    <StackPanel x:Name="SoundCustomPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                    <DockPanel Margin="0,4">
+                      <TextBlock Text="Fondu audio (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="Entrée au début de la boucle, sortie à sa fin (0 = aucun)"/>
+                      <TextBox Text="{Binding MusicFade, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière."/>
+                      <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                    <TextBlock Text="Avec une durée de 0, le menu joue la chanson entière. Sur DVD et HDMV, la musique repart au changement de page." TextWrapping="Wrap" Opacity="0.65" FontSize="11" Margin="0,4,0,0"/>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+              <StackPanel x:Name="ElementSettings" Visibility="Collapsed">
+                <WrapPanel Margin="0,0,0,4">
+                  <Button Content="Bibliothèque de boutons…" Click="OnOpenBtnDrawer" Margin="0,0,6,6" Style="{StaticResource Primary}"/>
+                  <Button Content="+ Texte" Click="OnAddText" Margin="0,0,6,6"/>
+                </WrapPanel>
+                <TextBlock Text="Titre et langue" Style="{StaticResource Head}" Margin="0,8,0,6"/>
+                <TextBlock Text="Titre du menu" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
+                <TextBox x:Name="TitleBox" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Titre du menu"/>
+                <StackPanel x:Name="ZonePanel"/>
+                <TextBlock Text="Langue du menu" Style="{StaticResource Caption}"/>
+                <ComboBox x:Name="LanguageBox" SelectionChanged="OnPickLanguage" DisplayMemberPath="Label" SelectedValuePath="Value" HorizontalAlignment="Stretch" AutomationProperties.Name="Langue du menu"
+                          ToolTip="Tous les mots du menu en français ou en anglais. Un mot que vous avez écrit vous-même est gardé."/>
+                <Button x:Name="ConvertFreeButton" Content="Convertir cette page en composition libre" Click="OnConvertFree" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                        ToolTip="Transforme les boutons et zones du modèle sur cette page en éléments libres entièrement modifiables"/>
+
+                <!-- Accordéons : tous les réglages avancés accessibles en un clic -->
+                <Expander Header="Style et couleurs avancés" Style="{StaticResource AdvExpander}">
+                  <StackPanel Margin="0,6,0,4">
+                    <TextBlock x:Name="LookNote" Text="Ce modèle fixe l'apparence : police, couleurs, fond et libellés des boutons viennent de ses images." TextWrapping="Wrap" Opacity="0.65" Visibility="Collapsed"/>
+                    <Button x:Name="Detach" Content="Composer à partir de ce fond" Margin="0,8,0,0" HorizontalAlignment="Stretch" Visibility="Collapsed" Click="OnDetach"
+                            ToolTip="Garde le fond de ce modèle (sans le copier) et ouvre la police, les boutons, la grille et les couleurs."/>
+                    <StackPanel x:Name="Look">
+                      <TextBlock Text="Police" Style="{StaticResource Caption}" Margin="0,2,0,3"/>
+                      <ComboBox x:Name="FontBox" IsEditable="True" Text="{Binding Font, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBlock Text="Style des boutons" Style="{StaticResource Caption}"/>
+                      <ComboBox x:Name="StyleBox" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ButtonStyle}" HorizontalAlignment="Stretch"/>
+                      <CheckBox Content="Coins carrés" IsChecked="{Binding Square}" Margin="0,4,0,0"/>
+                      <TextBlock Text="Surbrillance du bouton choisi" Style="{StaticResource Caption}"/>
+                      <ComboBox x:Name="HlBox" SelectionChanged="OnPickHighlight" DisplayMemberPath="Label" SelectedValuePath="Value"/>
+                      <StackPanel x:Name="BdCursorPanel">
+                        <TextBlock Text="Curseur animé BD-J" Style="{StaticResource Caption}"/>
+                        <DockPanel>
+                          <Button x:Name="CursorCustomBtn" Content="PNG…" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="8,4" Click="OnPickCursorFrames" Visibility="Collapsed"
+                                  ToolTip="Choisir plusieurs images PNG (2 ou plus) pour animer le curseur sur Blu-ray"/>
+                          <ComboBox x:Name="CursorPresetBox" SelectionChanged="OnPickCursorPreset" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                    ToolTip="Curseur animé affiché sur le bouton sélectionné (Blu-ray BD-J)"/>
+                        </DockPanel>
+                      </StackPanel>
+                      <TextBlock Text="Couleurs (#RRGGBB)" Style="{StaticResource Caption}"/>
                       <DockPanel Margin="0,2">
-                        <Button Content="Déplacement…" Width="104" DockPanel.Dock="Left" Click="OnPickMoveWav"/>
-                        <TextBox Text="{Binding Sounds.MoveWav, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
+                        <Border Style="{StaticResource Swatch}" Background="{Binding Top}"/>
+                        <TextBlock Text="Fond haut" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding Top, UpdateSourceTrigger=PropertyChanged}"/>
                       </DockPanel>
-                      <DockPanel Margin="0,4,0,0">
-                        <Button Content="Validation…" Width="104" DockPanel.Dock="Left" Click="OnPickSelectWav"/>
-                        <TextBox Text="{Binding Sounds.SelectWav, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding Bottom}"/>
+                        <TextBlock Text="Fond bas" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding Bottom, UpdateSourceTrigger=PropertyChanged}"/>
                       </DockPanel>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding TextColor}"/>
+                        <TextBlock Text="Texte" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding TextColor, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding Accent}"/>
+                        <TextBlock Text="Sélection" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding Accent, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding SelectionColor}"/>
+                        <TextBlock Text="Sélection (2e)" Width="90" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding SelectionColor, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <TextBlock Text="Transparence de la sélection (%)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding SelectionOpacity}"/>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding CardFill}"/>
+                        <TextBlock Text="Cartes" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding CardFill, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <DockPanel Margin="0,2">
+                        <Border Style="{StaticResource Swatch}" Background="{Binding Glow}"/>
+                        <TextBlock Text="Halo" Width="80" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                        <TextBox Text="{Binding Glow, UpdateSourceTrigger=PropertyChanged}"/>
+                      </DockPanel>
+                      <TextBlock Text="Assombrir le fond (%)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="0" Maximum="80" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Dim}"/>
+                      <TextBlock Text="Angle du dégradé (°)" Style="{StaticResource Caption}"/>
+                      <Slider Minimum="0" Maximum="360" TickFrequency="15" IsSnapToTickEnabled="True" Value="{Binding GradientAngle}"
+                              ToolTip="Orientation du dégradé entre la couleur haute et la couleur basse (0° = horizontal, 90° = vertical)"/>
                     </StackPanel>
+                    <TextBlock Text="Flouter l'image de fond" Style="{StaticResource Caption}"/>
+                    <Slider Minimum="0" Maximum="40" TickFrequency="2" IsSnapToTickEnabled="True" Value="{Binding BackgroundBlur}" AutomationProperties.Name="Flouter l'image de fond"/>
                   </StackPanel>
-                  <StackPanel x:Name="BdOnlyStructurePanel">
-                    <TextBlock Text="Fondu entre les pages BD-J (ms, 0 = aucun)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="0" Maximum="500" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding PageFadeMs}"/>
-                    <TextBlock Text="Luminosité des graphismes en HDR (nits, 203 = standard)" Style="{StaticResource Caption}"/>
-                    <Slider Minimum="80" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding HdrGraphicsNits}"
-                            ToolTip="Calibre la luminance des menus et du pop-up sur les téléviseurs HDR (203 nits = référence SDR-dans-HDR ITU-R BT.2408)."/>
-                    <TextBlock Text="Titre du disque par langue, Blu-ray (ex. fra: Mon disque)" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                    <TextBox Text="{Binding TitlesByLanguage, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" VerticalScrollBarVisibility="Auto"/>
+                </Expander>
+
+                <Expander Header="Libellés des boutons et pages" Style="{StaticResource AdvExpander}">
+                  <StackPanel Margin="0,6,0,4">
+                    <TextBlock Text="Bouton lecture" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
+                    <TextBox Text="{Binding PlayLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton chapitres" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding ScenesLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton accueil" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding HomeLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Mot « chapitre »" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding ChapterLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton « tout lire » (séries)" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding PlayAllLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Liste des épisodes (séries)" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding EpisodesLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Mot devant le résumé d'un épisode" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding OverviewLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton et page des bonus" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding BonusLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton réglages (audio / sous-titres)" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding SettingsLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Colonne audio" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding AudioLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Colonne sous-titres" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding SubtitlesLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Sous-titres désactivés" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding OffLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton retour" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding BackLabel, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="Bouton crédits" Style="{StaticResource Caption}"/>
+                    <TextBox Text="{Binding CreditsLabel, UpdateSourceTrigger=PropertyChanged}"/>
                   </StackPanel>
-                  <TextBlock Text="Page Crédits (une ligne par rangée, vide = aucune)" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                  <TextBox Text="{Binding Credits, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Texte des crédits"/>
-                  <TextBlock Text="La page Langues (audio et sous-titres) et la page Bonus se créent d'elles-mêmes quand le disque a plusieurs pistes ou des bonus." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                </StackPanel>
-              </Expander>
+                </Expander>
 
-              <Expander Header="Réglages fins vidéo et musique" Style="{StaticResource AdvExpander}">
-                <StackPanel Margin="0,6,0,4">
-                  <DockPanel Margin="0,2">
-                    <TextBlock Text="Début de la vidéo (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                    <TextBox Text="{Binding LoopStart, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  <DockPanel Margin="0,4">
-                    <TextBlock Text="Début de la musique (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                    <TextBox Text="{Binding MusicStart, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  <DockPanel Margin="0,4">
-                    <TextBlock Text="Fondu audio (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="Entrée au début de la boucle, sortie à sa fin (0 = aucun)"/>
-                    <TextBox Text="{Binding MusicFade, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  <DockPanel Margin="0,4">
-                    <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière."/>
-                    <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged}"/>
-                  </DockPanel>
-                  <TextBlock Text="0 pour la durée : la chanson entière. Sans menu animé, la musique joue sur le menu fixe. Sur DVD elle repart quand on change de page ; sur Blu-ray elle continue." TextWrapping="Wrap" Opacity="0.65" FontSize="11" Margin="0,4,0,0"/>
-                </StackPanel>
-              </Expander>
-
-              <Expander Header="Libellés des boutons et pages" Style="{StaticResource AdvExpander}">
-                <StackPanel Margin="0,6,0,4">
-                  <TextBlock Text="Bouton lecture" Style="{StaticResource Caption}" Margin="0,0,0,3"/>
-                  <TextBox Text="{Binding PlayLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton chapitres" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding ScenesLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton accueil" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding HomeLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Mot « chapitre »" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding ChapterLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton « tout lire » (séries)" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding PlayAllLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Liste des épisodes (séries)" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding EpisodesLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Mot devant le résumé d'un épisode" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding OverviewLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton et page des bonus" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding BonusLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton réglages (audio / sous-titres)" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding SettingsLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Colonne audio" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding AudioLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Colonne sous-titres" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding SubtitlesLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Sous-titres désactivés" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding OffLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton retour" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding BackLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                  <TextBlock Text="Bouton crédits" Style="{StaticResource Caption}"/>
-                  <TextBox Text="{Binding CreditsLabel, UpdateSourceTrigger=PropertyChanged}"/>
-                </StackPanel>
-              </Expander>
-
-              <Expander Header="Éléments et navigation personnalisés" Style="{StaticResource AdvExpander}">
-                <StackPanel Margin="0,6,0,4">
-                  <TextBlock Text="Cliquez un élément ci-dessous ou directement sur la page pour le modifier." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                  <ListBox x:Name="ElemList" Height="96" SelectionChanged="OnElemPick"/>
-                  <WrapPanel Margin="0,8,0,0">
-                    <Button Content="Galerie de boutons…" Click="OnOpenBtnDrawer" Margin="0,0,6,6"/>
-                    <Button Content="Liens des flèches…" Click="OnDirectionLink" Margin="0,0,0,6"/>
-                  </WrapPanel>
-                </StackPanel>
-              </Expander>
+                <Expander Header="Éléments et navigation personnalisés" Style="{StaticResource AdvExpander}">
+                  <StackPanel Margin="0,6,0,4">
+                    <TextBlock Text="Cliquez un élément ci-dessous ou directement sur la page pour le modifier." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <ListBox x:Name="ElemList" Height="96" SelectionChanged="OnElemPick"/>
+                    <WrapPanel Margin="0,8,0,0">
+                      <Button Content="Liens des flèches…" Click="OnDirectionLink" Margin="0,0,0,6"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
             </StackPanel>
           </ScrollViewer>
 
@@ -725,13 +739,19 @@
               <Grid>
                 <!-- Tiroir fonds -->
                 <DockPanel x:Name="BgDrawerPanel" Visibility="Collapsed">
-                  <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <Button x:Name="BgRemove" DockPanel.Dock="Right" Content="Retirer" Margin="4,0,0,0" IsEnabled="False" Click="OnBgRemove"/>
-                    <Button DockPanel.Dock="Right" Content="Aucun" Margin="8,0,0,0" Click="OnBgClear" ToolTip="Revient au dégradé de couleurs"/>
-                    <Button Content="Importer…" Click="OnBg"/>
-                  </DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Text="Glissez un fond sur la page, ou double-cliquez." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                  <ListBox x:Name="BgList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" SelectionChanged="OnBgPick"
+                  <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <WrapPanel Margin="0,0,0,6">
+                      <Button x:Name="BgApplyCommon" Content="Utiliser comme fond commun" Style="{StaticResource Primary}" IsEnabled="False" Click="OnBgApplyCommon" Margin="0,0,6,4"/>
+                      <Button x:Name="BgApplyPage" Content="Appliquer à la section" IsEnabled="False" Click="OnBgApplyPage" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <DockPanel>
+                      <Button x:Name="BgRemove" DockPanel.Dock="Right" Content="Retirer" Margin="4,0,0,0" IsEnabled="False" Click="OnBgRemove"/>
+                      <Button DockPanel.Dock="Right" Content="Aucun" Margin="8,0,0,0" Click="OnBgClear" ToolTip="Revient au dégradé de couleurs"/>
+                      <Button Content="Importer…" Click="OnBg"/>
+                    </DockPanel>
+                  </StackPanel>
+                  <TextBlock DockPanel.Dock="Top" Text="Sélectionnez un fond, puis choisissez où l’appliquer." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <ListBox x:Name="BgList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" SelectionChanged="OnBgPick" AutomationProperties.Name="Bibliothèque de fonds"
                            PreviewMouseLeftButtonDown="OnLibraryDown" PreviewMouseMove="OnLibraryMove" MouseDoubleClick="OnBgDouble">
                     <ListBox.GroupStyle>
                       <GroupStyle>
@@ -747,9 +767,12 @@
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <Viewbox Stretch="Uniform" ToolTip="{Binding Name}">
-                          <Image Source="{Binding Path, Converter={StaticResource Thumb}}" Width="108" Height="61" Stretch="UniformToFill"/>
-                        </Viewbox>
+                        <StackPanel ToolTip="{Binding Name}">
+                          <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                            <Image Source="{Binding Path, Converter={StaticResource Thumb}}" Width="160" Height="90" Stretch="UniformToFill"/>
+                          </Viewbox>
+                          <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                        </StackPanel>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
@@ -757,12 +780,13 @@
 
                 <!-- Tiroir boutons -->
                 <DockPanel x:Name="BtnDrawerPanel" Visibility="Collapsed">
-                  <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <Button x:Name="BtnRemove" DockPanel.Dock="Right" Content="Retirer" Margin="8,0,0,0" IsEnabled="False" Click="OnBtnRemove"/>
-                    <Button Content="Importer…" Click="OnBtnImport" ToolTip="Une image de bouton, puis (au choix) celle qu'il montre quand il est sélectionné"/>
-                  </DockPanel>
-                  <TextBlock DockPanel.Dock="Top" Text="Glissez un bouton sur la page, ou double-cliquez." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                  <ListBox x:Name="BtnList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" SelectionChanged="OnBtnPick"
+                  <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button x:Name="BtnApply" Content="Ajouter le bouton" Style="{StaticResource Primary}" IsEnabled="False" Click="OnBtnApply" Margin="0,0,6,4"/>
+                    <Button Content="Importer…" Click="OnBtnImport" ToolTip="Une image de bouton, puis (au choix) celle qu'il montre quand il est sélectionné" Margin="0,0,6,4"/>
+                    <Button x:Name="BtnRemove" Content="Retirer" IsEnabled="False" Click="OnBtnRemove" Margin="0,0,0,4"/>
+                  </WrapPanel>
+                  <TextBlock DockPanel.Dock="Top" Text="Sélectionnez un bouton, puis ajoutez-le au menu." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                  <ListBox x:Name="BtnList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" SelectionChanged="OnBtnPick" AutomationProperties.Name="Bibliothèque de boutons"
                            PreviewMouseLeftButtonDown="OnLibraryDown" PreviewMouseMove="OnLibraryMove" MouseDoubleClick="OnBtnDouble">
                     <ListBox.GroupStyle>
                       <GroupStyle>
@@ -778,11 +802,14 @@
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <Viewbox Stretch="Uniform" ToolTip="{Binding Name}">
-                          <Border Width="108" Height="61" Background="#22000000" CornerRadius="4">
-                            <Image Source="{Binding Sample}" Stretch="Uniform" Margin="3"/>
-                          </Border>
-                        </Viewbox>
+                        <StackPanel ToolTip="{Binding Name}">
+                          <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                            <Border Width="160" Height="90" Background="#22000000" CornerRadius="4">
+                              <Image Source="{Binding Sample}" Stretch="Uniform" Margin="3"/>
+                            </Border>
+                          </Viewbox>
+                          <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                        </StackPanel>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
@@ -821,11 +848,11 @@
         </Grid>
       </TabItem>
 
-      <!-- 3 · Aperçu -->
+      <!-- 5 · Tester -->
       <TabItem>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,8,8">
-            <Button x:Name="PreviewStartButton" Content="Démarrer l’aperçu du disque" Tag="Start" Click="OnRemote"
+            <Button x:Name="PreviewStartButton" Content="Démarrer le test du disque" Tag="Start" Click="OnRemote"
                     Style="{StaticResource Primary}" Margin="0,0,0,8"/>
             <TextBlock x:Name="DiscPreviewStatus" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <ComboBox x:Name="PreviewAudioBox" DisplayMemberPath="Name" SelectionChanged="OnPreviewAudioChoice"
@@ -844,7 +871,7 @@
             </UniformGrid>
             <Button Content="Menu principal" Tag="Menu" Click="OnRemote" HorizontalAlignment="Center" Padding="16,6" Margin="0,10,0,0" ToolTip="Revient à la première page, comme la touche Menu"/>
             <Button x:Name="PreviewPopupButton" Content="Pop-up" Tag="Popup" Click="OnRemote" HorizontalAlignment="Center" Padding="16,6" Margin="0,6,0,0"
-                    ToolTip="Ouvre ou ferme le pop-up BD-J pendant la lecture du titre."/>
+                    ToolTip="Ouvre ou ferme le pop-up pendant la lecture du titre."/>
             <WrapPanel HorizontalAlignment="Center" Margin="0,6,0,0">
               <Button x:Name="PreviewPauseButton" Content="Pause" Click="OnPreviewPause" Padding="14,6" Margin="0,0,4,0" IsEnabled="False"/>
               <Button x:Name="PreviewEndButton" Content="Fin du titre" Tag="End" Click="OnRemote" Padding="14,6" IsEnabled="False"/>

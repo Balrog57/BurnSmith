@@ -58,9 +58,12 @@ public partial class MenuEditorWindow : Window
     public void ScrollProps(double? to = null)
     {
         UpdateLayout();
-        var panel = Customizing
-            ? ElementInspectorPanel.Visibility == Visibility.Visible ? ElementInspectorPanel : MenuSettingsPanel
-            : Props.SelectedContent as ScrollViewer;
+        var panel = editorStep switch
+        {
+            EditorStep.Elements when ElementInspectorPanel.Visibility == Visibility.Visible => ElementInspectorPanel,
+            EditorStep.Pages or EditorStep.Media or EditorStep.Elements => MenuSettingsPanel,
+            _ => Props.SelectedContent as ScrollViewer,
+        };
         if (panel == null) return;
         if (to is { } y) panel.ScrollToVerticalOffset(y); else panel.ScrollToEnd();
     }
@@ -68,13 +71,13 @@ public partial class MenuEditorWindow : Window
     /// <summary>For the off-screen snapshot: the menu's language chosen in its list, as a click does ("fr" or "en").</summary>
     public void PickLanguage(string language) => LanguageBox.SelectedValue = language;
 
-    /// <summary>For the off-screen snapshot: which step is on show (0 Modèle, 1 Personnaliser, 2 Aperçu) and optional drawer (tab=1 buttons, tab=2 backgrounds).</summary>
+    /// <summary>For the off-screen snapshot: steps 0–4 from Template to Test, or tab=1 for buttons and tab=2 for backgrounds.</summary>
     public void ShowTabs(int? step, int? tab, bool withButton = false)
     {
-        if (step is { } st) ShowStep(st > 2 ? 2 : st);
+        if (step is { } st) ShowStep((EditorStep)Math.Clamp(st, 0, (int)EditorStep.Test));
         if (withButton && buttons.Count > 0) AddLibraryButton(buttons[0].Item, new System.Windows.Point(MenuBuilder.W / 2.0, MenuBuilder.H * 0.75));
-        if (tab == 1) { drawerKind = "btn"; ShowStep(1); }
-        else if (tab == 2) { drawerKind = "bg"; ShowStep(1); }
+        if (tab == 1) { ShowStep(EditorStep.Elements); drawerKind = "btn"; }
+        else if (tab == 2) { ShowStep(EditorStep.Media); drawerKind = "bg"; }
         ShowRightPanel();
         UpdateLayout();
     }
@@ -121,7 +124,7 @@ public partial class MenuEditorWindow : Window
         Props.AddHandler(RangeBase.ValueChangedEvent, new RoutedPropertyChangedEventHandler<double>((_, _) => Dirty()));
         Props.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => Dirty()));
         Props.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => Dirty()));
-        ShowStep(0);
+        ShowStep(EditorStep.Template);
         Loaded += (_, _) => { PlayModeBox.SelectedIndex = Playback.Mode; Rebind(); };
         Loaded += (_, _) =>
         {
@@ -561,8 +564,9 @@ public partial class MenuEditorWindow : Window
     void Show(MenuPage page, PageImages images)
     {
         current = page;
-        RenameSubmenu.Visibility = RemoveSubmenu.Visibility = working.CustomPages.Any(custom => custom.Id == page.Id)
-            ? Visibility.Visible : Visibility.Collapsed;
+        var submenuActions = working.CustomPages.Any(custom => custom.Id == page.Id) ? Visibility.Visible : Visibility.Collapsed;
+        RenameSubmenu.Visibility = RemoveSubmenu.Visibility = submenuActions;
+        RenamePageSubmenu.Visibility = RemovePageSubmenu.Visibility = submenuActions;
         var isFree = working.FreePages.Any(fp => fp.Equals(page.Id, StringComparison.OrdinalIgnoreCase)
             || fp.Equals(MenuDesign.PageKind(page.Id), StringComparison.OrdinalIgnoreCase));
         if (ConvertFreeButton != null)

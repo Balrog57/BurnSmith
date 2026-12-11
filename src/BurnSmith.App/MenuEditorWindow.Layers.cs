@@ -85,8 +85,8 @@ public partial class MenuEditorWindow
 
     void OnOpenLayersDrawer(object s, RoutedEventArgs e)
     {
+        ShowStep(EditorStep.Elements);
         drawerKind = drawerKind == "layers" ? null : "layers";
-        ShowStep(1);
         ShowRightPanel();
     }
 

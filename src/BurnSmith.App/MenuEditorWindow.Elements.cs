@@ -80,7 +80,7 @@ public partial class MenuEditorWindow
         elemSync = true;
         ElemList.SelectedIndex = -1;
         elemSync = false;
-        if (id != null && drawerKind != "layers") { drawerKind = null; ShowStep(1); }
+        if (id != null && drawerKind != "layers") { drawerKind = null; ShowStep(EditorStep.Elements); }
         ShowElem();
         if (drawerKind == "layers") RefreshLayersDrawer();
         DrawStage();
@@ -421,7 +421,7 @@ public partial class MenuEditorWindow
         elemSync = true;
         ElemList.SelectedIndex = e == null ? -1 : working.Elements.IndexOf(e);
         elemSync = false;
-        if (e != null && drawerKind != "layers") { drawerKind = null; ShowStep(1); } // contextual inspector opens in Personnaliser
+        if (e != null && drawerKind != "layers") { drawerKind = null; ShowStep(EditorStep.Elements); }
         ShowElem();
         if (drawerKind == "layers") RefreshLayersDrawer();
         DrawStage();
@@ -434,7 +434,7 @@ public partial class MenuEditorWindow
         working.Elements.Add(e);
         sel = e;
         RefreshElemList();
-        if (settings) { drawerKind = null; ShowStep(1); }
+        if (settings) { drawerKind = null; ShowStep(EditorStep.Elements); }
         ShowElem();
         Dirty();
     }
@@ -455,7 +455,15 @@ public partial class MenuEditorWindow
         var parent = current?.Id ?? "root";
         var id = "custom-" + Guid.NewGuid().ToString("N")[..8];
         working.CustomPages.Add(new(id, name, parent));
-        AddElem(new MenuElement { Kind = "button", Page = parent, Text = name, Target = id, X = 300, Y = 620, W = 400, H = 110, Size = 44 });
+        var editButton = Customizing;
+        const int width = 400, height = 110;
+        var spot = FindButtonPosition(width, height);
+        AddElem(new MenuElement
+        {
+            Kind = "button", Page = parent, Text = name, Target = id,
+            X = (int)spot.X, Y = (int)spot.Y, W = width, H = height, Size = 44,
+        }, editButton);
+        if (!editButton) SelectElem(null);
     }
 
     void OnRenameSubmenu(object s, RoutedEventArgs e)

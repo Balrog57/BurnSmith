@@ -1134,7 +1134,7 @@ Lecture impossible	Cannot play
 La vidéo n’a fourni aucune image.	The video did not produce any frames.
 La piste audio est indisponible.	The audio track is unavailable.
 Piste audio de l’aperçu	Preview audio track
-Le pop-up est disponible pendant la lecture d’un titre avec un menu BD-J compatible.	The pop-up is available during playback with a compatible BD-J menu.
+Activez le pop-up dans Pages, puis lancez la lecture d’un titre.	Enable the pop-up in Pages, then start playing a title.
 Élément sélectionné	Selected element
 Éléments et navigation personnalisés	Custom elements and navigation
 Fin du titre	Title end
@@ -1352,3 +1352,36 @@ Bouton inatteignable à la télécommande sur « {0} » : {1}.	Unreachable butto
 Hors zone sûre TV (90 %) sur « {0} » : {1}.	Outside TV title-safe area (90%) on "{0}": {1}.
 Modifiez le titre, le fond, la musique et la présentation, ou cliquez un élément sur la page pour le déplacer et le régler (Suppr le retire, flèches : déplacement, Maj : pas fin).	Edit the title, background, music and layout, or click an element on the page to move and style it (Del removes, arrows move, Shift: fine step).
 fichier introuvable	file not found
+
+# Parcours de création de menu
+Organisation des pages	Page layout
+Organiser les pages, les chapitres et le pop-up	Organize pages, chapters, and the pop-up menu
+Choisir une image, une vidéo ou une musique pour le menu	Choose a menu background, video, or music
+Modifier les textes et choisir les boutons du menu	Edit text and choose menu buttons
+2 · Pages	2 · Pages
+3 · Fond et musique	3 · Background and music
+4 · Textes et boutons	4 · Text and buttons
+5 · Tester	5 · Test
+Ajouter un sous-menu…	Add a submenu…
+Bibliothèque de fonds…	Background library…
+Importer un fond commun…	Import a shared background…
+Fond de la section…	Section background…
+Choisit une image pour cette section, par exemple pour toutes les pages de chapitres.	Choose an image for this section, such as all chapter pages.
+Rétablir le fond commun	Restore the shared background
+Avec une durée de 0, le menu joue la chanson entière. Sur DVD et HDMV, la musique repart au changement de page.	A duration of 0 plays the whole song. On DVD and HDMV, the music restarts when the page changes.
+Bibliothèque de boutons…	Button library…
+Bibliothèque de fonds	Background library
+Bibliothèque de boutons	Button library
+Utiliser comme fond commun	Use as shared background
+Appliquer à la section	Apply to this section
+Sélectionnez un fond, puis choisissez où l’appliquer.	Select a background, then choose where to apply it.
+Ajouter le bouton	Add button
+Sélectionnez un bouton, puis ajoutez-le au menu.	Select a button, then add it to the menu.
+Démarrer le test du disque	Start disc test
+Ouvre ou ferme le pop-up pendant la lecture du titre.	Open or close the pop-up menu during playback.
+Choisissez une page sous l’aperçu pour vérifier sa présentation.	Choose a page below the preview to check its layout.
+Choisissez le fond et la musique du menu, ou personnalisez la page affichée.	Choose the menu background and music, or customize the current page.
+Démarrez le test du disque, puis utilisez la télécommande ou les flèches et Entrée.	Start the disc test, then use the remote control or the arrow and Enter keys.
+Régler les pages ▸	Set up pages ▸
+Choisir le fond et la musique ▸	Choose background and music ▸
+Modifier les textes et boutons ▸	Edit text and buttons ▸

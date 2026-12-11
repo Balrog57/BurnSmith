@@ -135,7 +135,7 @@ public partial class MenuEditorWindow
     {
         working.TakeLook(BuiltInTemplates.Blank(working.Title));
         Rebind();
-        ShowStep(1);
+        ShowStep(EditorStep.Pages);
     }
 
     void OnTemplateActions(object s, RoutedEventArgs e)

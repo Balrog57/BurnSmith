@@ -285,7 +285,9 @@ public sealed class MenuDesign
     /// <summary>Takes the look of a template (picture, colours, font, button style, grid) and keeps this design's texts, title and music.</summary>
     public void TakeLook(MenuDesign t)
     {
-        var itsClip = TemplateDir is { } left && LoopFile != null && InstalledTemplate.LoopClip(left) == LoopFile; // the moving background of the template being left
+        var itsClip = TemplateDir is { } left && LoopFile != null
+            && string.Equals(InstalledTemplate.LoopClip(left), LoopFile, StringComparison.OrdinalIgnoreCase);
+        var hasOwnClip = LoopFile != null && !itsClip;
         Name = t.Name; Category = t.Category; Kind = t.Kind; TemplateDir = t.TemplateDir; BackgroundImage = t.BackgroundImage;
         Top = t.Top; Bottom = t.Bottom; TextColor = t.TextColor; Accent = t.Accent; HighlightStyle = t.HighlightStyle; SelectionColor = t.SelectionColor; SelectionOpacity = t.SelectionOpacity; AnimatedThumbs = t.AnimatedThumbs; Font = t.Font;
         FocusFrames = t.FocusFrames?.ToArray();
@@ -294,7 +296,8 @@ public sealed class MenuDesign
         CardFill = t.CardFill; Glow = t.Glow; Dim = t.Dim; BackgroundBlur = t.BackgroundBlur; OwnBackdrop = t.OwnBackdrop; ShowPreview = t.ShowPreview;
         MarginX = t.MarginX; MarginY = t.MarginY; Gap = t.Gap; Header = t.Header; Footer = t.Footer;
         // a template's own moving background comes with it, and leaves with it; a clip the user chose stays
-        if (t.Loop && t.LoopFile != null && t.TemplateDir != null) (Loop, LoopFile, LoopStart, LoopSeconds) = (true, t.LoopFile, 0, t.LoopSeconds);
+        if (!hasOwnClip && t.Loop && t.LoopFile != null && t.TemplateDir != null)
+            (Loop, LoopFile, LoopStart, LoopSeconds) = (true, t.LoopFile, 0, t.LoopSeconds);
         else if (itsClip) (Loop, LoopFile, LoopSeconds) = (false, null, 30);
         // the veils and fades of the look change with it, under the elements the user placed
         Elements.RemoveAll(e => e.OfLook);

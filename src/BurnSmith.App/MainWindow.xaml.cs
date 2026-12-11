@@ -114,6 +114,7 @@ public partial class MainWindow : Window
     PlaybackOptions playback = new(); // menu, a picked video followed by the next ones, back to the menu after the last (as the studios' series discs)
     bool hdmvMenu; // Blu-ray: the menu as native HDMV navigation instead of the BD-J program (Paramètres avancés)
     string? previewFrame, previewFor;
+    int previewRevision;
     bool labelEdited, outEdited, syncingOutput, busy, refreshingDrives;
     int thumbVersion;
     CancellationTokenSource? cancel;

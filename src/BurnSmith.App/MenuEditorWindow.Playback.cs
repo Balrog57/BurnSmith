@@ -260,7 +260,7 @@ public partial class MenuEditorWindow
         if (IsPreviewingPopup) ClosePreviewPopup();
         else if (previewPlaying is > 0 and var number && shot?.Pages.Any(page => page.Id == $"pop{number}") == true)
             GoTo($"pop{number}");
-        else DiscPreviewStatus.Text = Loc.T("Le pop-up est disponible pendant la lecture d’un titre avec un menu BD-J compatible.");
+        else DiscPreviewStatus.Text = Loc.T("Activez le pop-up dans Pages, puis lancez la lecture d’un titre.");
     }
 
     void ClosePreviewPopup()

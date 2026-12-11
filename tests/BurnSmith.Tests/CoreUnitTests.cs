@@ -361,6 +361,35 @@ public sealed class CoreUnitTests
     }
 
     [Fact]
+    public void ChangingTemplateKeepsTheUsersMenuVideoAndMusic()
+    {
+        var dir = Directory.CreateTempSubdirectory("burnsmith-menu-test-");
+        try
+        {
+            var templateClip = Path.Combine(dir.FullName, InstalledTemplate.PackedLoop);
+            File.WriteAllBytes(templateClip, []);
+            var animated = new MenuDesign { TemplateDir = dir.FullName, Loop = true, LoopFile = templateClip, LoopSeconds = 12 };
+            var design = new MenuDesign { Loop = true, LoopFile = "my-video.mp4", LoopStart = 3, LoopSeconds = 42, Music = "my-music.wav" };
+
+            design.TakeLook(animated);
+
+            Assert.True(design.Loop);
+            Assert.Equal("my-video.mp4", design.LoopFile);
+            Assert.Equal(3, design.LoopStart);
+            Assert.Equal(42, design.LoopSeconds);
+            Assert.Equal("my-music.wav", design.Music);
+
+            var withTemplateClip = new MenuDesign();
+            withTemplateClip.TakeLook(animated);
+            Assert.Equal(templateClip, withTemplateClip.LoopFile);
+            withTemplateClip.TakeLook(new MenuDesign());
+            Assert.Null(withTemplateClip.LoopFile);
+            Assert.False(withTemplateClip.Loop);
+        }
+        finally { Tools.TryDelete(dir.FullName); }
+    }
+
+    [Fact]
     public void Translations_EnTsv_CoversAllVisibleXamlStrings()
     {
         // Walk up from bin directory to repository root

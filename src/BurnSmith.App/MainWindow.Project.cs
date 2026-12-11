@@ -412,10 +412,15 @@ public partial class MainWindow
         var key = $"{first.Path}|{first.Start}|{first.End}";
         if (previewFor == key) return;
         previewFor = key;
+        var revision = ++previewRevision;
         var at = first.Start + first.OnDisc.Duration * 0.1;
-        previewFrame = await Task.Run(() => ExtractPreview(first.Path, at));
+        var file = Path.Combine(frameDir, $"preview-{revision}.jpg");
+        var frame = await Task.Run(() => ExtractFrame(first.Path, at, file, 800, 450));
+        if (revision != previewRevision) return;
+        previewFrame = frame;
         Poster.Source = LoadImage(previewFrame);
         RefreshThumb();
+        openEditor?.UseContent(EditorContent());
     }
 
     internal static BitmapImage? LoadImage(string? file)
@@ -424,7 +429,7 @@ public partial class MainWindow
         var img = new BitmapImage();
         img.BeginInit();
         img.CacheOption = BitmapCacheOption.OnLoad;
-        img.CreateOptions = BitmapCreateOptions.IgnoreImageCache; // the preview file is overwritten for each new first video
+        img.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
         img.UriSource = new Uri(file);
         img.EndInit();
         img.Freeze();
@@ -436,7 +441,12 @@ public partial class MainWindow
         var hasSources = titles.Count > 0;
         NoSource.Visibility = hasSources ? Visibility.Collapsed : Visibility.Visible;
         SourceTable.Visibility = SourceSummary.Visibility = VideoOptions.Visibility = hasSources ? Visibility.Visible : Visibility.Collapsed;
-        if (titles.Count == 0) { previewFrame = previewFor = null; Poster.Source = null; }
+        if (titles.Count == 0)
+        {
+            previewRevision++;
+            previewFrame = previewFor = null;
+            Poster.Source = null;
+        }
         else
         {
             if (titles.All(t => t.Bonus || t.Intro)) // a disc needs a feature: the first video becomes it again
@@ -479,9 +489,6 @@ public partial class MainWindow
         }
         catch (Exception) { if (mine == thumbVersion) MenuThumb.Source = null; } // the thumbnail is cosmetic; the editor shows the error
     }
-
-    /// <summary>One frame of the movie at <paramref name="seconds"/>, used as the picture on the menu preview.</summary>
-    static string? ExtractPreview(string path, double seconds) => ExtractFrame(path, seconds, Path.Combine(Path.GetTempPath(), "BurnSmith", "preview.jpg"), 800, 450);
 
     /// <summary><paramref name="fill"/>: cropped to fill w×h, else the whole picture within w×h.</summary>
     internal static string? ExtractFrame(string path, double seconds, string file, int w, int h, bool fill = true)

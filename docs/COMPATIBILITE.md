@@ -55,6 +55,12 @@ Le build de travail du 22 novembre a également produit deux ISO BD-J numéroté
 
 La reprise de lecture BD-J a été essayée sur un dossier Blu-ray avec deux processus VLC distincts et un dossier de stockage propre à l’essai. À la deuxième ouverture, le journal libbluray a confirmé le saut à 9,002 secondes. La reprise sur platine reste à vérifier.
 
+## Revalidation du 11 décembre 2026 avec BurnSmith 1.0.43
+
+Le parcours a été rejoué dans la fenêtre Windows. Un projet HDMV modifié puis enregistré a conservé ses fichiers source et ses réglages de vidéo, de musique et de pop-up. Le projet rouvert a retrouvé le sous-menu ajouté. Sur l’ISO HDMV refabriquée avec le WAV d’origine, le son du menu correspond à la mire WAV à 440 Hz, cinq images distinctes confirment l’animation et libbluray confirme trois passages de la boucle, l’ouverture du pop-up, sa fermeture pendant la lecture et le retour au menu. Une ISO DVD PAL animée a aussi passé le contrôle de structure.
+
+La relecture des ISO Blu-ray et UHD produites avec les pistes sélectionnées a confirmé les deux couches HEVC et les RPU de 209 images en Dolby Vision 7 FEL, 388 entrées HDR10+ et 19 194 paquets TrueHD Atmos identiques, deux pistes DTS-HD MA de 773 paquets chacune et 460 paquets Dolby Digital Plus Atmos identiques. Les fichiers d’entrée utilisés dans ces essais gardent leurs SHA-256. Ces résultats portent sur l’authoring et la lecture logicielle.
+
 Restent à qualifier sur matériel (BD-RE / platine de salon) :
 - la reprise de lecture BD-J entre sessions (stockage persistant du lecteur) ;
 - le rendu du fondu de page BD-J ;
