@@ -153,13 +153,29 @@ public static partial class BluRay
         {
             var clip = Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts");
             using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
-                ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space", "-of", "json", clip]));
+                ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index,id,codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space", "-of", "json", clip]));
             var video = probe.RootElement.GetProperty("streams").EnumerateArray().FirstOrDefault();
             string Field(string name) => video.ValueKind == JsonValueKind.Object && video.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";
             if (!IsUhdMain10(Field("codec_name"), Field("profile"), Field("pix_fmt")))
                 throw new InvalidDataException($"{title.DisplayName} : clip UHD {playlist:00000}.m2ts sans vidéo HEVC Main 10 4:2:0.");
-            if (src.DolbyVisionHdr10Base && (Field("color_transfer"), Field("color_primaries"), Field("color_space")) != ("smpte2084", "bt2020", "bt2020nc"))
+            if ((src.DolbyVisionHdr10Base || src.Hdr == "HDR10+") && (Field("color_transfer"), Field("color_primaries"), Field("color_space")) != ("smpte2084", "bt2020", "bt2020nc"))
                 throw new InvalidDataException($"{title.DisplayName} : le clip UHD {playlist:00000}.m2ts a perdu la signalisation de sa base HDR10.");
+            var copied = CopiesVideo(job, title, src, kbps);
+            var rate = Value(DiscRate(Fps(job, src), 2160).Ffmpeg);
+            // A single-layer DV passthrough explicitly strips RPU (HDR10 base only).
+            if ((src.Hdr == "HDR10+" || src.Hdr == "Dolby Vision" && (!copied || src.DualLayer))
+                && (copied || Math.Abs(src.Fps - rate) < 1e-9))
+            {
+                var trimmed = title.Start > 0 || title.End != null || title.Gaps.Count > 0;
+                var expected = VideoPackets(trimmed ? prepared : title.Video);
+                var layers = probe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+                if (Field("id") != "0x1011" || src.Hdr == "Dolby Vision" &&
+                    (layers.Length != 2 || layers[1].GetProperty("id").GetString() != "0x1015"))
+                    throw new InvalidDataException($"{src.Hdr} : pistes vidéo UHD absentes ou incorrectes.");
+                DynamicHdrCheck.Verify(clip, src.Hdr, expected, rate, video.GetProperty("index").GetInt32(),
+                    layers.Length > 1 ? layers[1].GetProperty("index").GetInt32() : -1);
+                log($"{title.DisplayName} : {src.Hdr} vérifié après multiplexage sur {expected} images.");
+            }
         }
         if (copyEac3 && audio.Any(a => a.Codec == "eac3" && CopiesAudio(a, title, job.Uhd, copyEac3, normalize)))
         {
@@ -494,8 +510,16 @@ public static partial class BluRay
         if (!videoOk && enc.Gpu && !gpu) log($"{title.DisplayName}: encoded by the processor ({cpuOnly})");
         else if (gpu) log($"{title.DisplayName}: encodage matériel ({HardwareGpu.Value.Label})");
         if (gpu && vendor == GpuVendor.Nvidia) args.InsertRange(args.IndexOf("-i"), ["-hwaccel", "auto"]);
-        if (!videoOk) args.AddRange(["-vf", (title.Effects ?? new()).Vf(s.Width, s.Height, title.Start, s.HalfStereo + Fit(w, h) + HdMatrix(s), firstFilter) + (title.Gaps.Count > 0 ? "," + title.GapFilter(false) : ""),
-                            "-r", rate, "-pix_fmt", !job.Uhd ? "yuv420p" : gpu ? "p010le" : "yuv420p10le"]);
+        if (!videoOk)
+        {
+            var filters = (title.Effects ?? new()).Vf(s.Width, s.Height, title.Start, s.HalfStereo + Fit(w, h) + HdMatrix(s), firstFilter);
+            // RPU and HDR10+ records are indexed by picture, not by container timestamps. A reordered
+            // PTS can otherwise make ffmpeg -r duplicate/drop frames even at the exact input rate.
+            if (job.Uhd && s.Hdr is "Dolby Vision" or "HDR10+" && Math.Abs(s.Fps - Value(rate)) < 1e-9)
+                filters += $",settb=expr=1/({rate}),setpts=STARTPTS+N";
+            if (title.Gaps.Count > 0) filters += "," + title.GapFilter(false);
+            args.AddRange(["-vf", filters, "-r", rate, "-pix_fmt", !job.Uhd ? "yuv420p" : gpu ? "p010le" : "yuv420p10le"]);
+        }
         if (gpu)
         {
             var maxrate = job.Uhd ? (kbps > 0 ? Math.Clamp(kbps + kbps / 2, 40000, 100000) : 100000) : kbps > 0 ? Math.Clamp(kbps + kbps / 4, 30000, 40000) : 30000;
@@ -615,7 +639,7 @@ public static partial class BluRay
                 File.Delete(AudioFile(output, j, "ac3"));
             }
         var rpu = Path.ChangeExtension(output, ".rpu.bin");
-        if (job.Uhd && File.Exists(rpu)) DolbyLayer(output, rpu, rate, log);
+        if (job.Uhd && File.Exists(rpu)) DolbyLayer(output, rpu, rate, title.End != null, log);
     }
 
     static void PrepareSubtitles(BluRayJob job, DiscTitle title, SourceInfo s, List<(SubtitleTrack Track, string File)> subs, Action<string> log)
@@ -637,13 +661,16 @@ public static partial class BluRay
     /// </summary>
     static string? Hdr10Plus(DiscTitle title, SourceInfo s, string rate, string json, Action<string> log)
     {
-        if (Math.Abs(s.Fps - Value(rate)) >= 0.01) { log($"{title.DisplayName}: HDR10+ dropped, the frame rate changes (HDR10 stays)"); return null; }
+        if (Math.Abs(s.Fps - Value(rate)) >= 1e-9) { log($"{title.DisplayName}: HDR10+ dropped, the frame rate changes (HDR10 stays)"); return null; }
         var tool = "";
         var whole = json + ".all.json";
         try { tool = Tools.Find("hdr10plus_tool.exe"); Tools.Run(tool, ["extract", title.Video, "-o", whole]); }
-        catch (Exception e) when (e is InvalidOperationException or FileNotFoundException) { log($"{title.DisplayName}: HDR10+ not read ({e.Message.Split('\n').Last()}), HDR10 stays"); return null; }
+        catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
+        {
+            throw new InvalidDataException($"{title.DisplayName} : extraction HDR10+ impossible. {e.Message}", e);
+        }
         Keep(tool, whole, json, Removed(title, s));
-        log($"{title.DisplayName}: HDR10+ kept");
+        log($"{title.DisplayName}: HDR10+ extrait pour le réencodage.");
         return json;
     }
 
@@ -676,7 +703,7 @@ public static partial class BluRay
     /// </summary>
     static string? DolbyVisionRpu(DiscTitle title, SourceInfo s, string rate, string rpu, Action<string> log)
     {
-        if (Math.Abs(s.Fps - Value(rate)) >= 0.01) { log($"{title.DisplayName}: Dolby Vision dropped, the frame rate changes (HDR10 stays)"); return null; }
+        if (Math.Abs(s.Fps - Value(rate)) >= 1e-9) { log($"{title.DisplayName}: Dolby Vision dropped, the frame rate changes (HDR10 stays)"); return null; }
         var tool = "";
         var whole = rpu + ".all.bin";
         try
@@ -690,25 +717,32 @@ public static partial class BluRay
         }
         catch (Exception e) when (e is InvalidOperationException or FileNotFoundException)
         {
-            log($"{title.DisplayName}: Dolby Vision not read ({e.Message.Split('\n').LastOrDefault(l => l.Trim().Length > 0)?.Trim()}), HDR10 stays");
-            return null;
+            throw new InvalidDataException($"{title.DisplayName} : extraction Dolby Vision impossible. {e.Message}", e);
         }
         Keep(tool, whole, rpu, Removed(title, s));
         return rpu;
     }
 
+    static int VideoPackets(string file)
+    {
+        var count = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-select_streams", "v:0", "-count_packets",
+            "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file]).Trim().Split('\n')[0].Trim();
+        return int.TryParse(count, out var frames) && frames > 0 ? frames
+            : throw new InvalidDataException($"Nombre d’images UHD inconnu : {file}.");
+    }
+
     /// <summary>
     /// The enhancement layer of a re-encoded Dolby Vision title: a black 1920x1080 HEVC with the base's frame count and structure (<see cref="FixedGop"/>),
-    /// carrying the profile 7 MEL metadata. tsMuxeR puts it on its own PID next to the base. Returns the file, or null when the frames do not match.
+    /// carrying the profile 7 MEL metadata. tsMuxeR puts it on its own PID next to the base. An unmatched layer is a build error.
     /// </summary>
-    static string? DolbyLayer(string prepared, string rpu, string rate, Action<string> log)
+    static void DolbyLayer(string prepared, string rpu, string rate, bool cutEnd, Action<string> log)
     {
-        var ffprobe = Tools.Find("ffprobe.exe");
-        var frames = int.Parse(Tools.Run(ffprobe, ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", prepared]).Trim().Split('\n')[0].Trim(), Inv);
+        var frames = VideoPackets(prepared);
         var dovi = Tools.Find("dovi_tool.exe");
         var summary = Tools.Run(dovi, ["info", "-i", rpu, "--summary"]);
         var have = int.Parse(System.Text.RegularExpressions.Regex.Match(summary, @"Frames: (\d+)").Groups[1].Value, Inv);
-        if (have < frames) { log($"warning: Dolby Vision has {have} frames for {frames} pictures, not kept (HDR10 stays)"); return null; }
+        if (have < frames || have > frames && !cutEnd)
+            throw new InvalidDataException($"Dolby Vision : {have} RPU pour {frames} images. Création refusée.");
         if (have > frames) Keep(dovi, rpu, rpu + ".fit.bin", [$"{frames}-{have - 1}"]); // the end a cut leaves out
         var fitted = have > frames ? rpu + ".fit.bin" : rpu;
         var black = Path.ChangeExtension(rpu, ".el0.hevc");
@@ -717,7 +751,6 @@ public static partial class BluRay
             "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-x265-params", $"log-level=error:{FixedGop}:repeat-headers=1:aud=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-f", "hevc", black], log);
         Tools.Run(dovi, ["inject-rpu", "-i", black, "--rpu-in", fitted, "-o", el], log);
         File.Delete(black);
-        return el;
     }
 
     /// <summary>

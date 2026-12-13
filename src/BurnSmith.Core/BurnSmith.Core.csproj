@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BurnSmith.Tests" />
     <Using Include="System.IO" />
     <Using Include="System.Threading" />
   </ItemGroup>

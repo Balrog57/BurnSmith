@@ -212,7 +212,7 @@ public static class Tools
     /// </summary>
     /// <param name="seconds">For an ffmpeg conversion writing that many seconds: it reports how far it is to the progress given to <see cref="WithCancel"/>, in the part <see cref="Converting"/> set.</param>
     public static string Run(string exe, IEnumerable<string> args, Action<string>? onLine = null, string? workDir = null,
-                             IReadOnlyDictionary<string, string>? env = null, bool outlivesApp = false, double seconds = 0)
+                             IReadOnlyDictionary<string, string>? env = null, bool outlivesApp = false, double seconds = 0, Action<string>? consumeStdout = null)
     {
         var cancel = ambient.Value;
         var (report, from, size) = share.Value;
@@ -244,6 +244,7 @@ public static class Tools
                 if (l.StartsWith("out_time_us=") && long.TryParse(l.AsSpan(12), out var us) && us >= 0) report.Report(from + size * Math.Min(1, us / 1e6 / seconds));
                 return;
             }
+            if (isOut && consumeStdout != null) { consumeStdout(l); return; }
             lock (all) { all.AppendLine(l); if (isOut) stdout.AppendLine(l); }
             onLine?.Invoke(l);
         }
