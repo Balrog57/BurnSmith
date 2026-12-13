@@ -69,3 +69,13 @@ Restent à qualifier sur matériel (BD-RE / platine de salon) :
 - le rendu HDR10+, le Dolby Vision profil 7 natif copié, le Dolby Digital Plus autonome, les lectures longues, la sortie AVCHD sur clé USB/carte SD, et d'autres appareils que les Panasonic documentés.
 
 Les essais détaillés et les variantes écartées figurent dans le [plan de production](PLAN-PRODUCTION.md#historique-des-essais-matériels).
+
+### Qualification isolée de la coupe Dolby Vision
+
+Le test synthétique `python tests/check_dv_trim.py` utilise le binaire CLI Release local, FFmpeg et les outils du dépôt. Il crée son propre dossier sous `obj`. La mesure du 13 décembre 2026 a utilisé **dovi_tool 2.3.4**. Le cas historique cité plus haut n’a pas été relu sur le film d’origine.
+
+La source TS comporte 333 images à 24 i/s. Neuf bandes de luminance codent le numéro de chaque image et le champ MaxCLL de sa RPU contient 1 000 plus ce numéro. Pour la coupe de 0,5 s incluse à 3,5 s exclue, le commit `454fa9f` produisait 72 images numérotées de 24 à 95 avec les RPU de 12 à 83. La recherche temporelle sautait au groupe d’images suivant. Compter les RPU et vérifier la structure du disque ne suffisait donc pas.
+
+Après correction, le décodage du M2TS final donne les images **12 à 83** sur la base 3840 × 2160 et les identifiants **12 à 83** sur la couche Dolby Vision 7 MEL. Les 72 blocs `vdr_dm_data` correspondent dans l’ordre à ceux de la source. La conversion de profil modifie les en-têtes et les CRC. Chaque couche dure 3 s à 24 i/s. La coupe précise peut prendre plus de temps en fin de film car le décodeur parcourt la vidéo depuis son début.
+
+Avec cinq RPU retirées, la création est refusée pour 328 RPU et 333 images, avec ou sans coupe. Une lacune dans la source peut décaler les données des images suivantes. Le dossier final est remplacé seulement après fabrication et contrôle du flux UHD dynamique. Les douze fichiers de la sortie précédente ont conservé leurs empreintes après les deux refus. Ce test sans audio ne qualifie ni la synchronisation sonore après coupe, ni une platine physique, ni une interruption pendant le renommage des dossiers.

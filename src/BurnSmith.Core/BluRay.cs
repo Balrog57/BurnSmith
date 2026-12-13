@@ -275,9 +275,37 @@ public static partial class BluRay
             RequireSupportedDolbyBase(Probe(backdrop), Path.GetFileName(backdrop));
         // Before wiping the previous disc or running hours of encoding: verify the output drive can hold the output + peak working files.
         CheckRoom(job.OutDir, NeededBytes(job, sources, intro, introSource));
-        var work = job.OutDir + "_work";
+        var stage = job.Uhd && (sources.Any(s => s.Hdr is "Dolby Vision" or "HDR10+") || introSource?.Hdr is "Dolby Vision" or "HDR10+");
+        var work = stage ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(job.OutDir)) + ".work-" + Guid.NewGuid().ToString("N")
+                         : job.OutDir + "_work";
         Tools.FreshFolder(work); // first: a locked file there must not cost the earlier disc
-        try { Tools.PrepareOutput(job.OutDir); Author(job, intro, introSource, sources, mainCount, work, log); }
+        try
+        {
+            if (stage)
+            {
+                // A failed post-mux check must neither publish a partial disc nor erase an earlier one.
+                var output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(job.OutDir));
+                Tools.ValidateOutput(output);
+                var staged = Path.Combine(work, "verified");
+                Author(job with { OutDir = staged }, intro, introSource, sources, mainCount, work, log);
+                Tools.ValidateOutput(output);
+                var previous = output + ".previous-" + Guid.NewGuid().ToString("N");
+                var replace = Directory.Exists(output);
+                if (replace) Directory.Move(output, previous);
+                try { Directory.Move(staged, output); }
+                catch
+                {
+                    if (replace && !Directory.Exists(output)) Directory.Move(previous, output);
+                    throw;
+                }
+                if (replace) Tools.TryDelete(previous);
+            }
+            else
+            {
+                Tools.PrepareOutput(job.OutDir);
+                Author(job, intro, introSource, sources, mainCount, work, log);
+            }
+        }
         finally { Tools.TryDelete(work); } // temporary videos of many GB: a failed build must not leave them behind
         log("done: " + job.OutDir);
     }

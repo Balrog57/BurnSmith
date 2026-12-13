@@ -94,12 +94,19 @@ public static class Tools
     /// </summary>
     public static void PrepareOutput(string dir)
     {
-        if (!Directory.Exists(dir)) return;
+        if (ValidateOutput(dir))
+            Directory.Delete(dir, true);
+    }
+
+    // True only when there is a previous disc to replace.
+    internal static bool ValidateOutput(string dir)
+    {
+        if (!Directory.Exists(dir)) return false;
         var kind = Directory.EnumerateFileSystemEntries(dir).Select(Path.GetFileName).ToList();
-        if (kind.Count == 0) return;
+        if (kind.Count == 0) return false;
         if (!kind.All(n => n is "BDMV" or "VIDEO_TS" or "CERTIFICATE" or "AUDIO_TS"))
             throw new IOException($"'{dir}' is not empty and is not just a disc folder: choose a new or empty folder.");
-        Directory.Delete(dir, true);
+        return true;
     }
 
     /// <summary>A work folder of ours, created empty: what a crashed build left there must never be reused, so unlike <see cref="TryDelete"/> this one fails on a locked file.</summary>

@@ -167,7 +167,9 @@ public static partial class BluRay
                 && (copied || Math.Abs(src.Fps - rate) < 1e-9))
             {
                 var trimmed = title.Start > 0 || title.End != null || title.Gaps.Count > 0;
-                var expected = VideoPackets(trimmed ? prepared : title.Video);
+                var expected = !copied && title.End is double stop && title.Gaps.Count == 0
+                    ? PictureIndex(stop, src.Fps) - PictureIndex(title.Start, src.Fps)
+                    : VideoPackets(trimmed ? prepared : title.Video);
                 var layers = probe.RootElement.GetProperty("streams").EnumerateArray().ToArray();
                 if (Field("id") != "0x1011" || src.Hdr == "Dolby Vision" &&
                     (layers.Length != 2 || layers[1].GetProperty("id").GetString() != "0x1015"))
@@ -488,7 +490,17 @@ public static partial class BluRay
         double? audioStart = videoOk && job.Uhd && title.Start > 0 && audio.Any(a => a.File != null) ? KeyFrameBefore(title.Video, title.Start) : null;
         var maps = title.AudioMaps(audio, args, span, audioStart); // a sound file added to the video is one more input
         var modes = audio.Select(a => AudioMode(a, title, job.Uhd, enc)).ToArray();
-        if (!noVideo) args.AddRange(["-map", "0:v:0"]);
+        var rate = DiscRate(Fps(job, s), h).Ffmpeg;
+        var indexedCut = job.Uhd && !videoOk && s.Hdr is "Dolby Vision" or "HDR10+"
+            && Math.Abs(s.Fps - Value(rate)) < 1e-9 && (title.Start > 0 || title.End != null);
+        // Input seeking can skip to the next GOP on TS. Decode the video from frame zero
+        // and trim in the same index space as the metadata. Keep audio on its timed input.
+        if (indexedCut)
+        {
+            var index = args.Count(arg => arg == "-i");
+            args.AddRange(["-i", title.Video, "-map", $"{index}:v:0"]);
+        }
+        else if (!noVideo) args.AddRange(["-map", "0:v:0"]);
         for (var j = 0; j < audio.Count; j++)
             if (NeedsTsAudio(noVideo, audio[j], modes[j])) args.AddRange(["-map", maps[j]]);
         if (videoOk && !noVideo) args.AddRange(["-c:v", "copy"]);
@@ -502,7 +514,6 @@ public static partial class BluRay
         var tone = job.Uhd ? "" : title.Effects is null or { IsEmpty: true } ? ToSdr(s.Hdr, s.Width, s.Height, w) : ToSdr(s.Hdr);
         var autoDeint = s.Interlaced && (title.Effects?.Deinterlace ?? "auto") == "auto" ? "bwdif=mode=0:parity=auto:deint=1" : "";
         var firstFilter = string.Join(",", new[] { autoDeint, tone }.Where(f => f.Length > 0));
-        var rate = DiscRate(Fps(job, s), h).Ffmpeg;
         // Hardware GPU (NVIDIA NVENC -> Intel QuickSync -> AMD AMF). CPU when the GPU cannot: 25i/29.97i fields (x264 PsF), 4K HDR10+/DV, or no compatible GPU.
         var vendor = forceCpu ? GpuVendor.None : job.Uhd ? HardwareGpuHevc.Value : HardwareGpu.Value.Vendor;
         var cpuOnly = forceCpu ? "repli CPU" : Fields(rate, h).Length > 0 ? "interlaced output" : job.Uhd && s.Hdr is "HDR10+" or "Dolby Vision" ? s.Hdr + " metadata" : vendor == GpuVendor.None ? "aucun encodeur GPU compatible" : null;
@@ -515,7 +526,12 @@ public static partial class BluRay
             var filters = (title.Effects ?? new()).Vf(s.Width, s.Height, title.Start, s.HalfStereo + Fit(w, h) + HdMatrix(s), firstFilter);
             // RPU and HDR10+ records are indexed by picture, not by container timestamps. A reordered
             // PTS can otherwise make ffmpeg -r duplicate/drop frames even at the exact input rate.
-            if (job.Uhd && s.Hdr is "Dolby Vision" or "HDR10+" && Math.Abs(s.Fps - Value(rate)) < 1e-9)
+            if (indexedCut)
+            {
+                var end = title.End is double stop ? $":end_frame={PictureIndex(stop, s.Fps)}" : "";
+                filters = $"trim=start_frame={PictureIndex(title.Start, s.Fps)}{end},settb=expr=1/({rate}),setpts=N," + filters;
+            }
+            else if (job.Uhd && s.Hdr is "Dolby Vision" or "HDR10+" && Math.Abs(s.Fps - Value(rate)) < 1e-9)
                 filters += $",settb=expr=1/({rate}),setpts=STARTPTS+N";
             if (title.Gaps.Count > 0) filters += "," + title.GapFilter(false);
             args.AddRange(["-vf", filters, "-r", rate, "-pix_fmt", !job.Uhd ? "yuv420p" : gpu ? "p010le" : "yuv420p10le"]);
@@ -674,10 +690,12 @@ public static partial class BluRay
         return json;
     }
 
+    static int PictureIndex(double time, double fps) => (int)Math.Ceiling(time * fps - 0.001);
+
     /// <summary>The source frames a re-encode leaves out (before <see cref="DiscTitle.Start"/>, in the gaps), as the "a-b" ranges hdr10plus_tool's and dovi_tool's editors take.</summary>
     static List<string> Removed(DiscTitle title, SourceInfo s)
     {
-        int Frame(double t) => (int)Math.Ceiling(t * s.Fps - 0.001); // ffmpeg keeps the frames from this time on
+        int Frame(double t) => PictureIndex(t, s.Fps); // ffmpeg keeps the frames from this time on
         var first = Frame(title.Start);
         return (first > 0 ? [$"0-{first - 1}"] : new List<string>())
             .Concat(title.Gaps.Select(g => (From: first + Frame(g.From), To: first + Frame(g.To) - 1)).Where(g => g.To >= g.From).Select(g => $"{g.From}-{g.To}")).ToList();
@@ -719,14 +737,25 @@ public static partial class BluRay
         {
             throw new InvalidDataException($"{title.DisplayName} : extraction Dolby Vision impossible. {e.Message}", e);
         }
+        // An internal hole shifts all subsequent metadata, even if a short cut has enough records.
+        var total = VideoPackets(title.Video);
+        var available = RpuCount(tool, whole);
+        if (available != total)
+            throw new InvalidDataException($"Dolby Vision : {available} RPU pour {total} images. Création refusée.");
         Keep(tool, whole, rpu, Removed(title, s));
         return rpu;
+    }
+
+    static int RpuCount(string dovi, string rpu)
+    {
+        var summary = Tools.Run(dovi, ["info", "-i", rpu, "--summary"]);
+        return int.Parse(System.Text.RegularExpressions.Regex.Match(summary, @"Frames: (\d+)").Groups[1].Value, Inv);
     }
 
     static int VideoPackets(string file)
     {
         var count = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-select_streams", "v:0", "-count_packets",
-            "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file]).Trim().Split('\n')[0].Trim();
+            "-show_entries", "stream=nb_read_packets", "-of", "default=nw=1:nk=1", file]).Trim().Split('\n')[0].Trim();
         return int.TryParse(count, out var frames) && frames > 0 ? frames
             : throw new InvalidDataException($"Nombre d’images UHD inconnu : {file}.");
     }
@@ -739,8 +768,7 @@ public static partial class BluRay
     {
         var frames = VideoPackets(prepared);
         var dovi = Tools.Find("dovi_tool.exe");
-        var summary = Tools.Run(dovi, ["info", "-i", rpu, "--summary"]);
-        var have = int.Parse(System.Text.RegularExpressions.Regex.Match(summary, @"Frames: (\d+)").Groups[1].Value, Inv);
+        var have = RpuCount(dovi, rpu);
         if (have < frames || have > frames && !cutEnd)
             throw new InvalidDataException($"Dolby Vision : {have} RPU pour {frames} images. Création refusée.");
         if (have > frames) Keep(dovi, rpu, rpu + ".fit.bin", [$"{frames}-{have - 1}"]); // the end a cut leaves out
