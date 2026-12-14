@@ -258,7 +258,13 @@ public static class HdmvMenu
             ]);
             var dest = Path.Combine(work, "mux" + (FirstPlaylist + k));
             if (Directory.Exists(dest)) Directory.Delete(dest, true);
-            Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log);
+            void Mux() => Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log);
+            if (job.Uhd)
+            {
+                UhdCutTiming.MuxTransport(ts, Mux);
+                UhdCutTiming.Finish(Path.Combine(dest, "BDMV", "STREAM", $"{FirstClip + 2 * k:00000}.m2ts"), [], true, singleLayer: true);
+            }
+            else Mux();
             BluRay.Merge(dest, job.OutDir);
         }
         log($"menu: {pages.Count} pages");

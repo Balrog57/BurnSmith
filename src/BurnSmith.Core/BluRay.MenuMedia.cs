@@ -188,7 +188,13 @@ public static partial class BluRay
         File.WriteAllLines(meta, lines);
         var dest = Path.Combine(work, "mux" + playlistNumber);
         if (Directory.Exists(dest)) Directory.Delete(dest, true);
-        Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log);
+        void Mux() => Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log);
+        if (job.Uhd)
+        {
+            UhdCutTiming.MuxTransport(ts, Mux);
+            UhdCutTiming.Finish(Path.Combine(dest, "BDMV", "STREAM", $"{playlistNumber:00000}.m2ts"), [], true, singleLayer: true);
+        }
+        else Mux();
         if (menu.Loop || repeatClip)
         {
             var name = $"{playlistNumber:00000}.mpls";

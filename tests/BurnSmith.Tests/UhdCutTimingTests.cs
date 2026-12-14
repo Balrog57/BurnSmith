@@ -6,6 +6,33 @@ namespace BurnSmith.Tests;
 public class UhdCutTimingTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MuxRestoresPrivateTransportEvenOnFailure(bool fail)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var data = new byte[376];
+            new byte[] { 0x47, 0x41, 0, 0x1f }.CopyTo(data, 0);
+            new byte[] { 0x47, 0x41, 1, 0x14 }.CopyTo(data, 188);
+            File.WriteAllBytes(path, data);
+            void Mux()
+            {
+                var bytes = File.ReadAllBytes(path);
+                Assert.Equal(564, bytes.Length);
+                Assert.Equal(new byte[] { 0x47, 1, 0, 0x30, 177, 0 }, bytes[376..382]);
+                Assert.Equal(new byte[] { 0, 0, 1, 0x48, 1, 0x80 }, bytes[^6..]);
+                if (fail) throw new IOException();
+            }
+            if (fail) Assert.Throws<IOException>(() => UhdCutTiming.MuxTransport(path, Mux));
+            else UhdCutTiming.MuxTransport(path, Mux);
+            Assert.Equal(data, File.ReadAllBytes(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
     [InlineData(54000540, 60, 54000600)]
     [InlineData(8589934591, 1, 0)]
     [InlineData(0, -1, 8589934591)]

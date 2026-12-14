@@ -64,7 +64,8 @@ public static partial class BluRay
         var normalize = job.Encode?.NormalizeAudio == true;
         var indexedCut = job.Uhd && src.Hdr is "Dolby Vision" or "HDR10+" && !CopiesVideo(job, title, src, kbps)
             && (title.Start > 0 || title.End != null) && Math.Abs(src.Fps - Value(DiscRate(Fps(job, src), h).Ffmpeg)) < 1e-9;
-        var endedLayers = indexedCut && src.Hdr == "Dolby Vision";
+        var demux = job.Uhd && src.DualLayer && CopiesVideo(job, title, src, kbps);
+        var dual = demux || job.Uhd && File.Exists(Path.ChangeExtension(prepared, ".rpu.el.hevc"));
         var cutAudio = indexedCut && title.Gaps.Count == 0 && audio.Any(a => a.Codec == "ac3" && a.File == null);
         var origin = cutAudio ? CutOriginTicks(title, src.Fps) : 0;
         var residual = new Dictionary<int, int>();
@@ -85,13 +86,15 @@ public static partial class BluRay
             planes = [.. streams.Where(f => f[0] == "subtitle").Select(f => tracks.TryGetValue(Pid(f[1]), out var t) ? t.Plane : -1)];
             log($"{title.DisplayName}: 3D kept (Blu-ray 3D, left eye and right eye){(planes.Any(p => p >= 0) ? ", subtitles at their depth" : "")}");
         }
-        else if (job.Uhd && src.DualLayer && CopiesVideo(job, title, src, kbps))
+        else if (demux)
         {
             // Dolby Vision profile 7 as a UHD disc carries it: the HDR10 base and the enhancement layer (with the Dolby Vision data) in two tracks, which tsMuxeR puts on their own PIDs
             var (raw, bl, el) = (Path.Combine(work, $"dv{playlist}.hevc"), Path.Combine(work, $"bl{playlist}.hevc"), Path.Combine(work, $"el{playlist}.hevc"));
             Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-i", prepared, "-map", "0:v:0", "-c", "copy", "-f", "hevc", raw], log);
             Tools.Run(Tools.Find("dovi_tool.exe"), ["demux", raw, "-b", bl, "-e", el], log);
             File.Delete(raw);
+            UhdCutTiming.EndLayer(bl);
+            UhdCutTiming.EndLayer(el);
             lines.Add($"V_MPEGH/ISO/HEVC, \"{bl}\", fps={fps}");
             lines.Add($"V_MPEGH/ISO/HEVC, \"{el}\", fps={fps}");
             log($"{title.DisplayName}: Dolby Vision kept (profile 7, base and enhancement layer)");
@@ -100,20 +103,13 @@ public static partial class BluRay
         {
             // a copied MPEG-2 (an early Blu-ray's film) stays MPEG-2: a Blu-ray carries it as well as H.264
             var mpeg2 = !job.Uhd && src.PlayerReadyMpeg2 && CopiesVideo(job, title, src, kbps);
-            if (endedLayers)
-            {
-                var raw = Path.ChangeExtension(prepared, ".bl.hevc");
-                Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-i", prepared, "-map", "0:v:0", "-c", "copy", "-f", "hevc", raw]);
-                UhdCutTiming.EndLayer(raw);
-                UhdCutTiming.EndLayer(Path.ChangeExtension(prepared, ".rpu.el.hevc"));
-                lines.Add($"V_MPEGH/ISO/HEVC, \"{raw}\", fps={fps}");
-            }
-            else lines.Add($"{(job.Uhd ? "V_MPEGH/ISO/HEVC" : mpeg2 ? "V_MPEG-2" : "V_MPEG4/ISO/AVC")}, \"{prepared}\", {(job.Uhd || mpeg2 ? "" : "insertSEI, contSPS, ")}fps={fps}, track=256");
+            lines.Add($"{(job.Uhd ? "V_MPEGH/ISO/HEVC" : mpeg2 ? "V_MPEG-2" : "V_MPEG4/ISO/AVC")}, \"{prepared}\", {(job.Uhd || mpeg2 ? "" : "insertSEI, contSPS, ")}fps={fps}, track=256");
             if (mpeg2) log($"{title.DisplayName}: MPEG-2 copied as it is");
             // a re-encoded Dolby Vision title: its metadata on an enhancement layer made to match the new base (profile 7 MEL)
             var el = Path.ChangeExtension(prepared, ".rpu.el.hevc");
-            if (job.Uhd && File.Exists(el))
+            if (dual)
             {
+                UhdCutTiming.EndLayer(el);
                 lines.Add($"V_MPEGH/ISO/HEVC, \"{el}\", fps={fps}");
                 log($"{title.DisplayName}: Dolby Vision kept (re-encoded, profile 7 MEL)");
             }
@@ -177,14 +173,19 @@ public static partial class BluRay
         var meta = Path.Combine(work, $"disc{playlist}.meta");
         File.WriteAllLines(meta, lines);
         log($"mux {playlist}: tsMuxeR");
-        try { Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log); }
+        void Mux() => Tools.Run(Tools.Find("tsMuxeR.exe"), [meta, dest], log);
+        try
+        {
+            if (job.Uhd && !demux) UhdCutTiming.MuxTransport(prepared, Mux);
+            else Mux();
+        }
         catch (InvalidOperationException) { foreach (var line in lines) log("meta: " + line); throw; } // the work folder goes with the failure: what was asked stays in the log
         var muxedAudio = Mpls.Read(Path.Combine(dest, "BDMV", "PLAYLIST", $"{playlist:00000}.mpls")).Items[0].Audio;
         if (muxedAudio.Count != audio.Count)
             throw new InvalidDataException($"{title.DisplayName} : liste {playlist:00000}.mpls, {muxedAudio.Count} pistes audio multiplexées sur {audio.Count} demandées.");
-        if (endedLayers || residual.Count > 0)
+        if (job.Uhd || residual.Count > 0)
             UhdCutTiming.Finish(Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts"),
-                residual.ToDictionary(x => muxedAudio[x.Key].Pid, x => x.Value), endedLayers);
+                residual.ToDictionary(x => muxedAudio[x.Key].Pid, x => x.Value), job.Uhd, singleLayer: !dual);
         if (job.Uhd)
         {
             var clip = Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts");
@@ -211,7 +212,7 @@ public static partial class BluRay
                     (layers.Length != 2 || layers[1].GetProperty("id").GetString() != "0x1015"))
                     throw new InvalidDataException($"{src.Hdr} : pistes vidéo UHD absentes ou incorrectes.");
                 DynamicHdrCheck.Verify(clip, src.Hdr, expected, rate, video.GetProperty("index").GetInt32(),
-                    layers.Length > 1 ? layers[1].GetProperty("index").GetInt32() : -1, requirePts: endedLayers);
+                    layers.Length > 1 ? layers[1].GetProperty("index").GetInt32() : -1, requirePts: true);
                 log($"{title.DisplayName} : {src.Hdr} vérifié après multiplexage sur {expected} images.");
             }
         }

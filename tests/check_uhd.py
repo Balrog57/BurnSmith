@@ -4,6 +4,7 @@ python tests/check_uhd.py <source.mkv> <copy.m2ts> <reencode.m2ts> <source SHA25
 Run on the title (00001.m2ts) from each folder-only build with both HD audio tracks.
 """
 import hashlib
+import os
 import json
 from fractions import Fraction
 from pathlib import Path
@@ -29,7 +30,7 @@ def digest(path):
 def metadata_digest(path, layer, dv):
     # Compare the extracted RPU bytes or complete HDR10+ JSON in display order.
     name = 'dovi_tool' if dv else 'hdr10plus_tool'
-    exe = Path(__file__).resolve().parents[1] / 'tools' / name / (name + '.exe')
+    exe = Path(os.environ.get('BURNSMITH_TOOLS', Path(__file__).resolve().parents[1] / 'tools')) / name / (name + '.exe')
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / 'layer.hevc'
         data = Path(tmp) / ('rpu.bin' if dv else 'hdr10plus.json')
@@ -60,7 +61,7 @@ def inspect(path, source):
         own = [f for f in frames if f['stream_index'] == layer['index']]
         check(len(own) == count, f'{path} images {len(own)}')
         if not source:
-            check(sum('pts' not in f for f in own) <= 1, 'PTS manquant')
+            check(all('pts' in f for f in own), 'PTS manquant')
             for i, frame in enumerate(own):
                 if 'pts' in frame:
                     check(abs(frame['pts'] - int(main['start_pts']) - i * 90000 / rate) <= 1,

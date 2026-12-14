@@ -94,7 +94,7 @@ public static class IgStream
 
         for (var id = 0; id < pictures.Count; id++)
         {
-            var b = buttons.First(x => x.Normal == pictures[id] || x.Selected == pictures[id]);
+            var b = buttons.First(x => x.Normal == pictures[id] || x.Selected == pictures[id] || x.Activated == pictures[id]);
             var coded = PgsStream.Pack(pictures[id].Select(c => c >> 24 == 0 ? (byte)0 : index[c]).ToArray(), b.W, b.H);
             var data = new byte[7 + coded.Length];    // length of what follows it, width, height, the coded picture
             data[0] = (byte)(coded.Length + 4 >> 16); data[1] = (byte)(coded.Length + 4 >> 8); data[2] = (byte)(coded.Length + 4);

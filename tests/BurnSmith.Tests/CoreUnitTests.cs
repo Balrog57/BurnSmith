@@ -774,6 +774,17 @@ public sealed class CoreUnitTests
     }
 
     [Fact]
+    public void IgStream_EncodesSeparateActivatedPicture()
+    {
+        var button = new IgButton(1, 0, 0, 1, 1, [0xFFFFFFFFu], null, 1, 1, 1, 1, [], Activated: [0xFFFF0000u]);
+        var stream = IgStream.Write(1920, 1080, 3, [button], 1);
+        int objects = 0;
+        for (int i = 0; i < stream.Length; i += 13 + BinaryPrimitives.ReadUInt16BigEndian(stream.AsSpan(i + 11)))
+            if (stream[i + 10] == 0x15) objects++;
+        Assert.Equal(2, objects);
+    }
+
+    [Fact]
     public void IgStream_PopupIncludesInMuxTimeoutFieldsBeforeThePage()
     {
         var button = new IgButton(1, 0, 0, 1, 1, [0xFFFFFFFFu], null, 1, 1, 1, 1, [Nav.PopupOff()]);

@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace BurnSmith.Core;
 
-/// <summary>Finish an indexed UHD cut on the transport clock without changing elementary audio data.</summary>
+/// <summary>Finish an UHD mux on the transport clock without changing elementary audio data.</summary>
 internal static class UhdCutTiming
 {
     const int Packet = 192;
@@ -13,6 +13,61 @@ internal static class UhdCutTiming
         // tsMuxeR needs another boundary to flush the last reordered picture into its own PES.
         using var output = new FileStream(path, FileMode.Append, FileAccess.Write);
         output.Write(EndOfSequence);
+    }
+
+    // Only used on our private FFmpeg transport in the work folder. Continue
+    // the unbounded video PES on PID 256, even if audio was the last packet.
+    // Avoid a second elementary copy of the entire movie.
+    internal static void MuxTransport(string transport, Action mux)
+    {
+        const int size = 188;
+        long original = -1;
+        try
+        {
+            using (var file = File.Open(transport, FileMode.Open, FileAccess.ReadWrite))
+            {
+                if (file.Length % size != 0) throw new InvalidDataException("Transport HEVC tronqué.");
+                var buffer = new byte[size * 512];
+                int cc = -1;
+                for (long end = file.Length; end > 0 && cc < 0;)
+                {
+                    Tools.Cancellation.ThrowIfCancellationRequested();
+                    int bytes = (int)Math.Min(end, buffer.Length);
+                    end -= bytes;
+                    file.Position = end;
+                    file.ReadExactly(buffer, 0, bytes);
+                    for (int i = bytes - size; i >= 0; i -= size)
+                    {
+                        if (buffer[i] != 0x47) throw new InvalidDataException("Paquet TS invalide.");
+                        if ((buffer[i + 1] & 31) != 1 || buffer[i + 2] != 0 || (buffer[i + 3] & 16) == 0) continue;
+                        cc = (buffer[i + 3] + 1) & 15;
+                        break;
+                    }
+                }
+                if (cc < 0) throw new InvalidDataException("PID HEVC 256 absent.");
+                Span<byte> packet = stackalloc byte[size];
+                packet.Fill(0xff);
+                packet[0] = 0x47;
+                packet[1] = 1;
+                packet[2] = 0;
+                packet[3] = (byte)(0x30 | cc);
+                packet[4] = (byte)(size - 5 - EndOfSequence.Length);
+                packet[5] = 0;
+                EndOfSequence.CopyTo(packet[^EndOfSequence.Length..]);
+                original = file.Length;
+                file.Position = original;
+                file.Write(packet);
+            }
+            mux();
+        }
+        finally
+        {
+            if (original >= 0)
+            {
+                using var file = File.Open(transport, FileMode.Open, FileAccess.Write);
+                file.SetLength(original);
+            }
+        }
     }
 
     internal static void ShiftTimestamp(Span<byte> data, int ticks)
@@ -27,7 +82,7 @@ internal static class UhdCutTiming
         BinaryPrimitives.WriteUInt16BigEndian(data[3..], (ushort)((pts << 1 & 0xfffe) | 1));
     }
 
-    public static void Finish(string clip, Dictionary<int, int> residual, bool endedLayers)
+    public static void Finish(string clip, Dictionary<int, int> residual, bool endedLayers, bool singleLayer = false)
     {
         if (residual.Count == 0 && !endedLayers) return;
         using var file = new FileStream(clip, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
@@ -36,9 +91,28 @@ internal static class UhdCutTiming
         var seen = new HashSet<int>();
         // Keep the positions of the last six payload bytes even across a TS packet boundary.
         var lengths = new Dictionary<int, long>();
-        var tails = endedLayers ? new Dictionary<int, Queue<long>> { [0x1011] = new(), [0x1015] = new() } : [];
+        var tails = new Dictionary<int, Queue<long>>();
+        if (endedLayers) tails[0x1011] = new();
+        if (endedLayers && !singleLayer) tails[0x1015] = new();
         if (file.Length % Packet != 0) throw new InvalidDataException("M2TS tronqué.");
-        for (long block = 0; block < file.Length; block += buffer.Length)
+        // Without audio shifts only the final PES of each video layer is needed.
+        long start = 0;
+        if (residual.Count == 0)
+        {
+            var pending = tails.Keys.ToHashSet();
+            start = file.Length;
+            while (start > 0 && pending.Count > 0)
+            {
+                Tools.Cancellation.ThrowIfCancellationRequested();
+                int bytes = (int)Math.Min(start, buffer.Length);
+                start -= bytes;
+                if (RandomAccess.Read(handle, buffer.AsSpan(0, bytes), start) != bytes) throw new EndOfStreamException();
+                for (int i = bytes - Packet; i >= 0 && pending.Count > 0; i -= Packet)
+                    if ((buffer[i + 5] & 64) != 0 && (buffer[i + 7] & 16) != 0)
+                        pending.Remove(((buffer[i + 5] & 31) << 8) | buffer[i + 6]);
+            }
+        }
+        for (long block = start; block < file.Length; block += buffer.Length)
         {
             Tools.Cancellation.ThrowIfCancellationRequested();
             var size = (int)Math.Min(file.Length - block, buffer.Length);
@@ -81,7 +155,8 @@ internal static class UhdCutTiming
         // Remove the temporary delimiter using adaptation stuffing. A standalone EOS
         // confuses some demuxers, and filler after an RPU can conceal that RPU.
         foreach (var (pid, tail) in tails)
-            RemoveEnd(handle, lengths[pid], tail.ToArray());
+            if (lengths.TryGetValue(pid, out var lengthAt)) RemoveEnd(handle, lengthAt, tail.ToArray());
+            else throw new InvalidDataException($"PID HEVC {pid:X} absent.");
     }
 
     static void RemoveEnd(Microsoft.Win32.SafeHandles.SafeFileHandle handle, long lengthAt, long[] offsets)

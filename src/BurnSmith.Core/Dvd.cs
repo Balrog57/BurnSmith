@@ -236,7 +236,7 @@ public static class Dvd
         var name = Path.GetFileNameWithoutExtension(movie);
         var h = pal ? 576 : 480;
         var start = VideoStart(movie);
-        var args = new List<string> { "-y", "-v", "warning", "-i", movie };
+        var args = new List<string> { "-y", "-v", "warning", "-fflags", "+genpts", "-i", movie };
         for (var k = 0; k < subs.Count; k++)
         {
             List<Spu.Picture> pictures = subs[k].Track.Index < 0 ? []
@@ -396,6 +396,8 @@ public static class Dvd
             var (loopSrc, loopInput) = (m.LoopSrc, m.LoopInput);
             var bg = Path.Combine(work, $"menu_{p.Id}.{(loop ? "png" : "jpg")}");
             File.WriteAllBytes(bg, backgrounds[i]);
+            // Leave NAV packs to the final DVD mux after adding the highlights.
+            // A bitrate floor keeps small still-picture frames from sharing a PES timestamp.
             var plain = Path.Combine(work, $"menu_{p.Id}_plain.mpg");
             var sar = pal ? "64/45" : "32/27";
             // animated thumbnails: each chapter button shows a short excerpt of its chapter inside its own frame (a dynamic thumbnail)
@@ -423,7 +425,7 @@ public static class Dvd
                 fc.Append($"[{last}]format=yuv420p[out]");
                 args.AddRange(["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]);
                 args.AddRange(["-filter_complex", fc.ToString(), "-map", "[out]", "-map", $"{k}:a:0", "-t", dur.ToString(Inv),
-                    "-ac", "2", "-b:a", "192k", "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", "16:9", "-b:v", "4000k", plain]);
+                    "-ac", "2", "-b:a", "192k", "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", "16:9", "-b:v", "4000k", "-minrate:v", "800k", "-f", "vob", plain]);
                 Tools.Run(ffmpeg, args, log);
                 log($"menu: {clips.Count} vignettes animées sur {p.Id}");
             }
@@ -434,7 +436,7 @@ public static class Dvd
                 still.AddRange(music != null ? ["-i", music] : ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]);
                 still.AddRange(["-t", (music != null ? loopSeconds : 8).ToString(Inv),
                     "-vf", $"scale={w}:{h},setsar={sar},format=yuv420p", "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", "16:9",
-                    "-b:v", music != null ? "800k" : "3000k", plain]); // a still picture needs little: the pages are many and each lasts as long as the music
+                    "-b:v", music != null ? "800k" : "3000k", "-minrate:v", "800k", "-f", "vob", plain]); // a still picture needs little: the pages are many and each lasts as long as the music
                 Tools.Run(ffmpeg, still);
             }
             else
@@ -451,7 +453,7 @@ public static class Dvd
                     $"[0:v]scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=1024:576:force_original_aspect_ratio=decrease,pad=1024:576:(ow-iw)/2:(oh-ih)/2,scale={w}:{h},setsar={sar},fps={(pal ? "25" : "30000/1001")}[v];" +
                     $"[{overlayInput}:v]scale={w}:{h},format=rgba[o];[v][o]overlay=format=auto,format=yuv420p[out]",
                     "-map", "[out]", "-map", audioMap, "-t", loopSeconds.ToString(Inv), "-ac", "2", "-b:a", "192k",
-                    "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", "16:9", "-b:v", "4000k", plain]);
+                    "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", "16:9", "-b:v", "4000k", "-minrate:v", "800k", "-f", "vob", plain]);
                 Tools.Run(ffmpeg, args, log);
             }
 
@@ -527,7 +529,7 @@ public static class Dvd
             Spu.WriteVobSub(idx, [new Spu.Picture(0, null, codes, w, h)], w, h, "en", clut, [0, 0, 0, 0], [0, 0, 0, 0], true, VideoStart(plain));
 
             var final = Path.Combine(work, $"menu_{p.Id}.mpg");
-            Tools.Run(ffmpeg, ["-y", "-v", "warning", "-i", plain, "-i", idx, "-map", "0:v", "-map", "0:a?", "-map", "1:0", .. Remux, final], log);
+            Tools.Run(ffmpeg, ["-y", "-v", "warning", "-fflags", "+genpts", "-i", plain, "-i", idx, "-map", "0:v", "-map", "0:a?", "-map", "1:0", .. Remux, final], log);
             result.Add(new MenuOut(p, final, clut, rects));
         }
         return result;
