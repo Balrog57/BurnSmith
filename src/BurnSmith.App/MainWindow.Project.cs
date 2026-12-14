@@ -490,8 +490,7 @@ public partial class MainWindow
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-ss", seconds.ToString("0.###", CultureInfo.InvariantCulture),
-                "-i", path, "-frames:v", "1", "-q:v", "2", "-vf", fill ? $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}" : $"scale={w}:{h}:force_original_aspect_ratio=decrease", file]);
+            Tools.FrameJpeg(path, seconds, file, w, h, fill: fill);
             return File.Exists(file) ? file : null;
         }
         catch (Exception) { return null; } // the preview just shows an empty frame

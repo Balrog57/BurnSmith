@@ -385,8 +385,7 @@ public static partial class BluRay
             var jpg = $"thumbnail_{tw}x{th}.jpg";
             try // a picture for players and Windows is a bonus: a frame ffmpeg cannot decode must not cost the whole build
             {
-                Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-ss", (sources[0].Duration * 0.1).ToString("0.###", Inv), "-i", muxed[0].Prepared, "-frames:v", "1", "-q:v", "3",
-                    "-vf", $"scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th}", Path.Combine(metaDir, jpg)]);
+                Tools.FrameJpeg(muxed[0].Prepared, sources[0].Duration * 0.1, Path.Combine(metaDir, jpg), tw, th, quality: 3);
             }
             catch (InvalidOperationException) { log("warning: no thumbnail for the disc (ffmpeg could not read a frame)"); }
             if (File.Exists(Path.Combine(metaDir, jpg))) thumbnails += $"<di:thumbnail href=\"{jpg}\" />";
@@ -410,8 +409,7 @@ public static partial class BluRay
                 var file = Path.Combine(thumbs, name + ".jpg");
                 try
                 {
-                    Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-ss", Math.Max(0, Math.Min(t, sources[title].Duration - 1)).ToString("0.###", Inv),
-                        "-i", muxed[title].Prepared, "-frames:v", "1", "-q:v", "2", "-vf", $"{sources[title].OneView}scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", file]);
+                    Tools.FrameJpeg(muxed[title].Prepared, Math.Clamp(t, 0, Math.Max(0, sources[title].Duration - 1)), file, w, h, sources[title].OneView);
                 }
                 catch (InvalidOperationException) { log($"warning: no picture for {name} (ffmpeg could not read a frame)"); } // the menu then shows an empty frame
                 return File.Exists(file) ? file : null;
@@ -421,7 +419,7 @@ public static partial class BluRay
             string? Cover(string name, string image, int w, int h)
             {
                 var file = Path.Combine(thumbs, name + ".jpg");
-                try { Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-i", image, "-frames:v", "1", "-q:v", "2", "-vf", $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", file]); }
+                try { Tools.FrameJpeg(image, 0, file, w, h); }
                 catch (InvalidOperationException) { log($"warning: {Path.GetFileName(image)} is not a picture ffmpeg can read: the thumbnail comes from the video"); return null; }
                 return file;
             }
@@ -548,10 +546,9 @@ public static partial class BluRay
             var image = job.Titles[i].ThumbImage;
             try
             {
-                Tools.Run(Tools.Find("ffmpeg.exe"), image != null && name[0] is 't' or 'b' // a picture chosen for the title (--thumb), as Build's Cover
-                    ? ["-y", "-v", "error", "-i", image, "-frames:v", "1", "-q:v", "2", "-vf", $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", file]
-                    : ["-y", "-v", "error", "-ss", (job.Titles[i].Start + Math.Max(0, Math.Min(t, sources[i].Duration - 1))).ToString("0.###", Inv), "-i", job.Titles[i].Video,
-                       "-frames:v", "1", "-q:v", "2", "-vf", $"{sources[i].OneView}scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}", file]);
+                if (image != null && name[0] is 't' or 'b') Tools.FrameJpeg(image, 0, file, w, h);
+                else Tools.FrameJpeg(job.Titles[i].Video, job.Titles[i].Start + Math.Clamp(t, 0, Math.Max(0, sources[i].Duration - 1)),
+                    file, w, h, sources[i].OneView);
             }
             catch (InvalidOperationException) { log($"warning: no picture for {name}"); }
             return File.Exists(file) ? file : null;

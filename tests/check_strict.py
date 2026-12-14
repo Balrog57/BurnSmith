@@ -40,6 +40,9 @@ def check(cli, work, size, rate, compatible):
     if compatible:
         stream = out / "BDMV/STREAM/00001.m2ts"
         # Hash all decoded pictures and the original compressed audio packets.
+        for dimensions in ("416x240", "640x360"):
+            jpg = out / "BDMV/META/DL" / ("thumbnail_" + dimensions + ".jpg")
+            assert jpg.read_bytes().startswith(b"\xff\xd8")
         assert decoded(src) == decoded(stream)
         def pcm(file):
             return sp.check_output(["ffmpeg", "-v", "error", "-i", file, "-map", "0:a:0", "-f", "s32le", "-"])

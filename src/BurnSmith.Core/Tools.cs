@@ -280,4 +280,19 @@ public static class Tools
         }
         return stdout.ToString();
     }
+
+    /// <summary>Short TS clips can have no second keyframe. Seek after opening for the first few seconds.</summary>
+    public static void FrameJpeg(string input, double seconds, string file, int w, int h, string prefix = "", bool fill = true, int quality = 2)
+    {
+        var time = Math.Max(0, seconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var args = new List<string> { "-y", "-v", "error" };
+        if (seconds > 10) args.AddRange(["-ss", time]);
+        args.AddRange(["-i", input]);
+        if (seconds is > 0 and <= 10) args.AddRange(["-ss", time]);
+        // Explicit full range for FFmpeg's MJPEG encoder, even for limited-range video.
+        var fit = fill ? $"increase:out_range=full,crop={w}:{h}" : "decrease:out_range=full";
+        args.AddRange(["-frames:v", "1", "-q:v", quality.ToString(), "-vf",
+            $"{prefix}scale={w}:{h}:force_original_aspect_ratio={fit},format=yuvj420p", file]);
+        Run(Find("ffmpeg.exe"), args);
+    }
 }

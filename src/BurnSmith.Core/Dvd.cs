@@ -321,8 +321,8 @@ public static class Dvd
             var file = Path.Combine(thumbs, name + ".jpg");
             try
             {
-                Tools.Run(ffmpeg, ["-y", "-v", "error", "-ss", Math.Max(0, Math.Min(t, sources[title].Duration - 1)).ToString("0.###", Inv),
-                    "-i", movies[title].Mpg, "-frames:v", "1", "-q:v", "2", "-vf", $"{sources[title].OneView}scale=trunc(iw*sar/2)*2:ih,setsar=1,scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th}", file]);
+                Tools.FrameJpeg(movies[title].Mpg, Math.Clamp(t, 0, Math.Max(0, sources[title].Duration - 1)),
+                    file, tw, th, sources[title].OneView + "scale=trunc(iw*sar/2)*2:ih,setsar=1,");
             }
             catch (InvalidOperationException) { log($"warning: no picture for {name} (ffmpeg could not read a frame)"); } // the menu then shows an empty frame
             return File.Exists(file) ? file : null;
@@ -333,7 +333,7 @@ public static class Dvd
         string? Cover(string name, string image, int tw, int th)
         {
             var file = Path.Combine(thumbs, name + ".jpg");
-            try { Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", image, "-frames:v", "1", "-q:v", "2", "-vf", $"scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th}", file]); }
+            try { Tools.FrameJpeg(image, 0, file, tw, th); }
             catch (InvalidOperationException) { log($"warning: {Path.GetFileName(image)} is not a picture ffmpeg can read: the thumbnail comes from the video"); return null; }
             return file;
         }
