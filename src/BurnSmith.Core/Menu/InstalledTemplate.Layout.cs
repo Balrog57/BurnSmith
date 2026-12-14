@@ -252,7 +252,7 @@ public sealed partial class InstalledTemplate
         if (lines.Count > 0)
         {
             // the list style: one line of text per chapter, at the rectangles the template gives, without a frame
-            for (var i = 0; i < lines.Count && (number - 1) * perPage + i < cells.Count; i++)
+            for (var i = 0; i < lines.Count && i < perPage && (number - 1) * perPage + i < cells.Count; i++)
             {
                 var cell = cells[(number - 1) * perPage + i];
                 ops.Add(Txt(lines[i], Shown(cell), lines[i].Attr("align", "left")));
@@ -264,9 +264,20 @@ public sealed partial class InstalledTemplate
                 buttons.Add(Lit(lines[i], line, cell.Id, cell.Action) ?? Iconed(ops, lines[i], line, (number - 1) * perPage + i + 1, cell.Id, cell.Action, prefix == "bonus") ?? new MenuButton(cell.Id, line, cell.Action));
             }
         }
-        for (var i = 0; i < slots.Count && lines.Count == 0 && (number - 1) * perPage + i < cells.Count; i++)
+        for (var i = 0; i < slots.Count && i < perPage && lines.Count == 0 && (number - 1) * perPage + i < cells.Count; i++)
         {
             var cell = cells[(number - 1) * perPage + i];
+            if (prefix == "bonus" ? d.BonusText : !d.Thumbnails || d.SceneList)
+            {
+                // A fixed picture grid still has usable slots in text-only mode.
+                var slot = slots[i].Rect();
+                var h = Math.Min(88, slot.H);
+                var rect = slot with { Y = slot.Y + (slot.H - h) / 2, H = h };
+                ops.AddRange(MenuBuilder.Button(d, rect, Shown(cell), Math.Clamp(h / 2, 20, 42)));
+                buttons.Add(new MenuButton(cell.Id, slot, cell.Action));
+                if (cell.Action.Kind == "play") zones.Add(new($"name:{cell.Action.Playlist}", rect));
+                continue;
+            }
             Under(ops, slots[i]);
             var framed = Frame(slots[i], cell.Picture);
             ops.Add(framed);
@@ -302,6 +313,26 @@ public sealed partial class InstalledTemplate
             if (Button(image, d) is not { } file || drawn.Length > 0) { Glyph(id, node.Rect(), drawn.Length > 0 ? drawn : fallbackGlyph, action); return; }
             // a picture theme draws its arrows at the size its layout gives them (the "16-9-2" pictures are twice as large as their place)
             var box = Kind == TemplateKind.Pictures ? node.Rect() : Place(file, node.Rect());
+            if (id is "prev" or "next")
+            {
+                var safe = SafeArea.Frame(0.9);
+                if (box.W <= safe.W && box.H <= safe.H)
+                {
+                    var moved = box with { X = Math.Clamp(box.X, safe.X, safe.X + safe.W - box.W),
+                        Y = Math.Clamp(box.Y, safe.Y, safe.Y + safe.H - box.H) };
+                    // Fit an edge arrow in the free margin without covering a thumbnail.
+                    bool Fits(Box r) => !buttons.Any(b => b.Rect.X < r.X + r.W && b.Rect.X + b.Rect.W > r.X
+                        && b.Rect.Y < r.Y + r.H && b.Rect.Y + b.Rect.H > r.Y);
+                    if (Fits(moved)) box = moved;
+                    else if (moved.X != box.X && box.W > 40 && box.H > 0)
+                    {
+                        var h = (int)Math.Round(40d * box.H / box.W);
+                        var small = new Box(id == "prev" ? safe.X : safe.X + safe.W - 40,
+                            moved.Y + (box.H - h) / 2, 40, h);
+                        if (h >= 30 && Fits(small)) box = small;
+                    }
+                }
+            }
             ops.Add(new Image(file, box));
             buttons.Add(Dvd(new MenuButton(id, box, action) { FocusImage = Selected(file) }));
         }

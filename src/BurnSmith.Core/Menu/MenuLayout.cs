@@ -115,7 +115,10 @@ public static partial class MenuBuilder
     public const int W = 1920, H = 1080, FocusMargin = 10, MaxAudio = 6, MaxSubtitles = 5, MaxCreditLines = 14, MarkerSize = 36, MarkerGap = 24;
 
     /// <summary>Scene buttons per page.</summary>
-    public static int PerPage(MenuDesign d) => Math.Max(1, d.Cols) * Math.Max(1, d.Rows);
+    public static int Capacity(MenuDesign d, bool bonus = false) =>
+        Pack(d)?.Capacity(d, bonus) ?? Math.Max(1, d.Cols) * Math.Max(1, d.Rows);
+
+    public static int PerPage(MenuDesign d, bool bonus = false) => d.PageSize(Capacity(d, bonus), bonus);
 
     internal sealed record Cell(string Id, string Label, string? Picture, MenuAction Action, string? Overview = null);
 
@@ -331,7 +334,7 @@ public static partial class MenuBuilder
         if (c.HasBonus)
         {
             var bonus = BonusCells(c);
-            var bonusPages = PageCount(bonus.Count, PerPage(d));
+            var bonusPages = PageCount(bonus.Count, PerPage(d, true));
             var look = d.BonusText ? d.Clone() : d;
             look.Thumbnails = !d.BonusText && d.Thumbnails;
             for (var i = 1; i <= bonusPages; i++) pages.Add(Grid(look, c, bonus, i, bonusPages, "bonus", d.BonusLabel));
@@ -483,7 +486,7 @@ public static partial class MenuBuilder
     static MenuPage Grid(MenuDesign d, MenuContent c, List<Cell> cells, int number, int total, string prefix = "scenes", string? title = null)
     {
         var cols = Math.Max(1, d.Cols);
-        var perPage = PerPage(d);
+        var perPage = PerPage(d, prefix == "bonus");
         var (slots, headerY, headerH, navY, navH, original) = GridGeometry(d);
         var first = (number - 1) * perPage;
         var count = Math.Min(perPage, cells.Count - first);
@@ -568,6 +571,7 @@ public static partial class MenuBuilder
         g.PageBackgrounds = [];
         g.Cols = 4;
         g.Rows = 3;
+        g.ScenesPerPage = 0;
         g.Thumbnails = false;
         g.MarginX = 0;
         g.HomeLabel = d.BackLabel; // the chapter pages' middle button goes back to the bar

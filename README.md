@@ -6,7 +6,7 @@
 
 Glissez vos vidéos, choisissez un modèle de menu ou dessinez le vôtre. Avant de créer le dossier, l’ISO ou le disque, vérifiez la décision pour chaque piste. Toute conversion requiert votre accord.
 
-[Menus et contrôles de la version 1.0.45](docs/QUALIFICATION-1.0.45.md) · [Résultats et protocole de qualification de la version 1.0.44](docs/QUALIFICATION-1.0.44.md) · [Compatibilité matérielle](docs/COMPATIBILITE.md)
+[Découpe musicale et pagination en 1.0.46](docs/QUALIFICATION-1.0.46.md) · [Menus et contrôles de la version 1.0.45](docs/QUALIFICATION-1.0.45.md) · [Résultats et protocole de qualification de la version 1.0.44](docs/QUALIFICATION-1.0.44.md) · [Compatibilité matérielle](docs/COMPATIBILITE.md)
 
 > La lecture sur platine a été vérifiée avec un DVD-R, ainsi qu’avec plusieurs BD-RE sur Panasonic. La [matrice de compatibilité](docs/COMPATIBILITE.md) détaille les formats, menus et pistes effectivement essayés.
 

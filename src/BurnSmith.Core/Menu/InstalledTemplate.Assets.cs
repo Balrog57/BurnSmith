@@ -239,13 +239,19 @@ public sealed partial class InstalledTemplate
 
     // ---- pages --------------------------------------------------------------
 
+    internal int Capacity(MenuDesign d, bool bonus)
+    {
+        var scene = template.Child("scenes")!.Child("tscenes")!.Child("scene")!;
+        var slots = scene.Child("videoes")!.Children("video").Count();
+        var lines = (bonus ? d.BonusText : d.SceneList) || slots == 0 ? scene.Child("list")?.Children("item").Count() ?? 0 : 0;
+        return lines > 0 ? lines : Math.Max(1, slots);
+    }
+
     public List<MenuPage> Pages(MenuDesign d, MenuContent c)
     {
         var cells = MenuBuilder.Cells(d, c);
-        var scene = template.Child("scenes")!.Child("tscenes")!.Child("scene")!;
         // the same page as a list of lines when the design asks for it and the template describes one
-        var listItems = ListItems(d, scene);
-        var perPage = listItems.Count > 0 ? listItems.Count : scene.Child("videoes")!.Children("video").Count();
+        var perPage = d.PageSize(Capacity(d, false), false);
         var total = cells.Count > 1 ? (cells.Count + perPage - 1) / perPage : 0;
         // a template with no menu of its own: its first page of thumbnails, with the poster and the title, is the menu
         var pages = new List<MenuPage> { (IsAllInOne || d.ScenesOnly) && total > 0 ? Scenes(d, cells, 1, total, perPage, d.Title, c.PreviewPicture, c, plainFocus: c.PlainFocus) : Root(d, c, cells.Count > 1) };
@@ -253,11 +259,9 @@ public sealed partial class InstalledTemplate
         if (c.HasBonus) // the template has no Bonus page: its scene page layout lists the extras
         {
             var bonus = MenuBuilder.BonusCells(c);
-            // text Bonus page: the template's list of lines when it has one, else its thumbnail grid as before
-            var bonusList = d.BonusText ? scene.Child("list")?.Children("item").Count() ?? 0 : 0;
-            var look = d;
-            if (bonusList > 0) { look = d.Clone(); look.SceneList = true; }
-            var bonusPerPage = bonusList > 0 ? bonusList : perPage;
+            var look = d.Clone();
+            look.SceneList = d.BonusText;
+            var bonusPerPage = d.PageSize(Capacity(d, true), true);
             var bonusPages = MenuBuilder.PageCount(bonus.Count, bonusPerPage);
             for (var i = 1; i <= bonusPages; i++) pages.Add(Scenes(look, bonus, i, bonusPages, bonusPerPage, d.BonusLabel, c.PreviewPicture, prefix: "bonus"));
         }

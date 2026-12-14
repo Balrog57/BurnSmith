@@ -61,7 +61,12 @@ public sealed class PageMedia
     public int? LoopStart { get; set; }
     public int? LoopSeconds { get; set; }
     public string? Music { get; set; }
-    public int? MusicStart { get; set; }
+    public double? MusicStart { get; set; }
+    public double? MusicEnd { get; set; }
+    public bool? MusicFadeIn { get; set; }
+    public bool? MusicFadeOut { get; set; }
+    public bool? MusicEnabled { get; set; }
+    public bool? RepeatMusic { get; set; }
     public int? MusicVolume { get; set; }
     public int? MusicFade { get; set; }
 

@@ -83,6 +83,7 @@ return a[0] switch
     "check-bd" => BdCheck.Run(a.Contains("--no-dvd")),
     "check-reliability" => ReliabilityCheck.Run(a.Contains("--no-dvd")),
     "check-recap" => RecapCheck.Run(),
+    "check-pagination" => TemplateCheck.Pagination(),
     "check-text" => TemplateCheck.TextAudit(CliBuild.Opt(a, "--only")),
     "check-templates" => TemplateCheck.Run(CliBuild.Opt(a, "--picture") is { } cp ? Path.GetFullPath(cp) : null, a.Contains("--matrix"), CliBuild.Opt(a, "--only"), a.Contains("--french")),
     "check-fidelity" => TemplateCheck.Fidelity(CliBuild.Opt(a, "--picture") is { } fp ? Path.GetFullPath(fp) : null, CliBuild.Opt(a, "--only")),

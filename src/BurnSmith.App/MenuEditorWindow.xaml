@@ -263,7 +263,7 @@
                 </ComboBox>
                 <StackPanel x:Name="GridLook" Margin="0,6,0,0">
                   <DockPanel Margin="0,2,0,0">
-                    <TextBlock Text="Chapitres / épisodes par page" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,10,0"/>
+                    <TextBlock Text="Grille de vignettes" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,10,0"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                       <ComboBox x:Name="ColsBox" SelectedItem="{Binding Cols}" Width="62" AutomationProperties.Name="Colonnes"/>
                       <TextBlock Text="×" Margin="6,0" VerticalAlignment="Center"/>
@@ -271,7 +271,14 @@
                     </StackPanel>
                   </DockPanel>
                 </StackPanel>
-                <TextBlock x:Name="GridNote" Text="Ce modèle fixe lui-même le nombre de cases par page." Opacity="0.65" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                <DockPanel Margin="0,6,0,0">
+                  <TextBlock Text="Chapitres / épisodes par page" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="SceneCountBox" HorizontalAlignment="Right" Width="140" SelectionChanged="OnPageCount" AutomationProperties.Name="Chapitres / épisodes par page"/>
+                </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                  <TextBlock Text="Bonus par page" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="BonusCountBox" HorizontalAlignment="Right" Width="140" SelectionChanged="OnPageCount" AutomationProperties.Name="Bonus par page"/>
+                </DockPanel>
                 <CheckBox x:Name="PopupBox" Content="Menu pop-up par-dessus le film (Blu-ray)" IsChecked="{Binding Popup}" Margin="0,8,0,0"
                           ToolTip="La touche Pop-up de la télécommande ouvre un petit menu sans arrêter le film"/>
                 <TextBlock Text="Lecture du disque" Style="{StaticResource Caption}"/>
@@ -406,42 +413,46 @@
                 <DockPanel Margin="0,6,0,0">
                   <TextBlock Text="Musique" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
                   <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnMusic" AutomationProperties.Name="Choisir la musique"/>
-                  <TextBox x:Name="MusicFileBox" AutomationProperties.Name="Musique du menu" TextChanged="OnPageMediaChanged" ToolTip="Vide = aucune musique"/>
+                  <TextBox x:Name="MusicFileBox" AutomationProperties.Name="Musique du menu" TextChanged="OnPageMediaChanged" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <DockPanel Margin="0,6,0,0">
                   <TextBlock Text="Volume" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
                   <TextBlock Text="{Binding Value, ElementName=MusicVolumeSlider, StringFormat={}{0:0} %}" Width="46" DockPanel.Dock="Right" TextAlignment="Right" VerticalAlignment="Center"/>
                   <Slider x:Name="MusicVolumeSlider" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnPageMediaChanged" AutomationProperties.Name="Volume de la musique"/>
                 </DockPanel>
+                <DockPanel Margin="0,8,0,0">
+                  <CheckBox x:Name="EnableMusic" Content="Musique active" VerticalAlignment="Center" Checked="OnEnableMusic" Unchecked="OnEnableMusic"/>
+                  <Button x:Name="CommonMusicButton" Content="Appliquer la musique à toutes les pages" Click="OnCommonMusic" HorizontalAlignment="Right" FontSize="12" Padding="8,4"/>
+                </DockPanel>
+                <DockPanel Margin="0,8,0,0">
+                  <Button Content="Découper et écouter…" x:Name="MusicRangeButton" Click="OnMusicRange" IsEnabled="False"/>
+                  <TextBlock Name="MusicRangeLabel" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
                 <CheckBox x:Name="PageMediaScopeBox" Content="Appliquer vidéo/musique à cette page seulement" Margin="0,8,0,0"
                           Checked="OnPageMediaScopeChanged" Unchecked="OnPageMediaScopeChanged"
                           ToolTip="Cochez pour associer une vidéo animée ou une musique différente uniquement à la page affichée"/>
 
                 <Expander Header="Réglages fins vidéo et musique" Style="{StaticResource AdvExpander}">
-                  <StackPanel Margin="0,6,0,4">
+                  <StackPanel x:Name="MediaDetails" Binding.SourceUpdated="OnDetailsChanged" Margin="0,6,0,4">
                     <DockPanel Margin="0,2">
                       <TextBlock Text="Début de la vidéo (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding LoopStart, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-                    <DockPanel Margin="0,4">
-                      <TextBlock Text="Début de la musique (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                      <TextBox Text="{Binding MusicStart, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBox Text="{Binding LoopStart, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}"/>
                     </DockPanel>
                     <DockPanel Margin="0,4">
                       <TextBlock Text="Fondu audio (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="Entrée au début de la boucle, sortie à sa fin (0 = aucun)"/>
-                      <TextBox Text="{Binding MusicFade, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBox Text="{Binding MusicFade, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}"/>
                     </DockPanel>
                     <WrapPanel Margin="0,6">
-                      <CheckBox Content="Fondu entrant" IsChecked="{Binding MusicFadeIn}" Margin="0,0,14,4"/>
-                      <CheckBox Content="Fondu sortant" IsChecked="{Binding MusicFadeOut}" Margin="0,0,14,4"/>
-                      <CheckBox Content="Répéter la musique" IsChecked="{Binding RepeatMusic}" Margin="0,0,0,4"
+                      <CheckBox Content="Fondu entrant" IsChecked="{Binding MusicFadeIn, NotifyOnSourceUpdated=True}" Margin="0,0,14,4"/>
+                      <CheckBox Content="Fondu sortant" IsChecked="{Binding MusicFadeOut, NotifyOnSourceUpdated=True}" Margin="0,0,14,4"/>
+                      <CheckBox x:Name="RepeatBox" Content="Répéter la musique" IsChecked="{Binding RepeatMusic, NotifyOnSourceUpdated=True}" Margin="0,0,0,4"
                                 ToolTip="Répéter la musique si elle finit avant la fin de la boucle du menu"/>
                     </WrapPanel>
                     <DockPanel Margin="0,4">
-                      <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière."/>
-                      <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged}"/>
+                      <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = durée de l’extrait."/>
+                      <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}"/>
                     </DockPanel>
-                    <TextBlock Text="Avec une durée de 0, le menu joue la chanson entière. Sur DVD et HDMV, la musique repart au changement de page." TextWrapping="Wrap" Opacity="0.65" FontSize="11" Margin="0,4,0,0"/>
+                    <TextBlock Text="Avec une durée de 0, la boucle suit l’extrait dans les limites du disque. Sur DVD et HDMV, la musique repart au changement de page." TextWrapping="Wrap" Opacity="0.65" FontSize="11" Margin="0,4,0,0"/>
                   </StackPanel>
                 </Expander>
               </StackPanel>

@@ -323,6 +323,43 @@ static class BdCheck
                     && samples.AsSpan(3 * second, second).ContainsAnyExcept((byte)0) == repeat);
             }
         });
+        Part("trimmed page music", () =>
+        {
+            var tone = F("trim-source.wav");
+            Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=997:sample_rate=48000:duration=2",
+                "-af", "volume=0.1", "-ac", "2", tone]);
+            var original = File.ReadAllBytes(tone);
+            var menu = new MenuDesign { LoopSeconds = 5, MusicFade = 0 };
+            menu.PageMedias.Add(new PageMedia { Page = "root", Music = tone, MusicStart = 0.137, MusicEnd = 1.461, RepeatMusic = false });
+            var local = BluRay.MenuMediaDesign(menu, "root");
+            byte[] Samples(string input)
+            {
+                var raw = F("music-check.pcm");
+                Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", input, "-map", "0:a:0", "-ac", "2", "-ar", "48000", "-f", "s16le", raw]);
+                return File.ReadAllBytes(raw);
+            }
+            var reference = Samples(tone);
+            const int ms = 48 * 4, size = 1324 * ms;
+            foreach (var repeat in new[] { false, true })
+            {
+                local.RepeatMusic = repeat;
+                var pcm = Samples(BluRay.PrepareMusic(local, tone, 5, F("trim-work"), _ => { }));
+                Check($"trim starts at sample 6576 and lasts 63552 stereo frames, repeat={repeat}",
+                    pcm.AsSpan(0, size).SequenceEqual(reference.AsSpan(137 * ms, size))
+                    && (repeat ? pcm.AsSpan(size, size).SequenceEqual(pcm.AsSpan(0, size)) : !pcm.AsSpan(size).ContainsAnyExcept((byte)0)));
+            }
+            var disc = Bd("trim-root", [new DiscTitle(Clip("music-film.mkv", Size720, 48000, Fine, Ac3At48))], menu: menu);
+            var audio = Samples(Stream(disc, BluRay.LoopPlaylist));
+            static int Peak(ReadOnlySpan<byte> pcm)
+            {
+                int peak = 0;
+                for (int i = 0; i < pcm.Length; i += 2) peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(pcm[i..])));
+                return peak;
+            }
+            Check("BD-J root M2TS keeps the selected sound, then silence without a repeat",
+                audio.Length >= 4800 * ms && Peak(audio.AsSpan(100 * ms, 1150 * ms)) > 80 && Peak(audio.AsSpan(1450 * ms, 3200 * ms)) < 10);
+            Check("music source unchanged", File.ReadAllBytes(tone).SequenceEqual(original));
+        });
         Part("static BD-J menu loop", () =>
         {
             var film = Clip("silent-loop-film.mkv", Size720, 48000, Fine, Ac3At48);

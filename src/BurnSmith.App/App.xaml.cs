@@ -57,6 +57,8 @@ public partial class App : Application
             if (e.Args.Contains("popup")) win.PopupBox.IsChecked = true;
             int? Number(string name) => e.Args.FirstOrDefault(a => a.StartsWith(name + "=")) is { } a && int.TryParse(a[(name.Length + 1)..], out var n) ? n : null;
             if (e.Args.Contains("english")) win.PickLanguage("en");
+            if (Number("scenes") is int count) win.SceneCountBox.SelectedIndex = count;
+            if (Number("bonus") is int bonus) win.BonusCountBox.SelectedIndex = bonus;
             win.ShowTabs(Number("step"), Number("tab"), e.Args.Contains("button"));
             if (e.Args.Contains("safe")) win.SafeToggle.IsChecked = true; // « Zone sûre » on: the frames a TV may crop over the page
             if (e.Args.FirstOrDefault(a => a == "scroll" || a.StartsWith("scroll=")) is { } scroll) win.ScrollProps(scroll.Length > 7 ? double.Parse(scroll[7..], System.Globalization.CultureInfo.InvariantCulture) : null);
@@ -78,9 +80,51 @@ public partial class App : Application
             (window.FindName("OutBox") as System.Windows.Controls.TextBox)?.Focus();
             if (window.FindName("CapacityBox") is System.Windows.Controls.ComboBox box) box.IsDropDownOpen = true; // builds the drop-down items with the theme's item style
         }
+        if (e.Args.FirstOrDefault(a => a.StartsWith("wave=")) is { } wave)
+        {
+            var dialog = new MusicRangeWindow(new MenuDesign { Music = wave[5..] });
+            window = dialog;
+            OffScreen(window);
+            window.Show();
+            for (int attempt = 0; !dialog.Apply.IsEnabled && attempt < 150; attempt++) await Task.Delay(100);
+            if (!dialog.Apply.IsEnabled) throw new System.IO.InvalidDataException(dialog.Status.Text);
+            dialog.From.Text = "00:00.137";
+            dialog.Until.Text = "00:01.461";
+            if (!dialog.Apply.IsEnabled || dialog.StartSeconds != 0.137 || dialog.EndSeconds != 1.461)
+                throw new InvalidOperationException("Music trim failed");
+            if (e.Args.Contains("listen")) dialog.Play.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        }
         await Task.Delay(2500); // lets async previews finish
         if (e.Args.FirstOrDefault(a => a.StartsWith("page=")) is { } page && window is MenuEditorWindow editorPage)
             await editorPage.ShowSnapshotPage(page[5..]);
+        if (window is MenuEditorWindow musicEditor && e.Args.FirstOrDefault(a => a.StartsWith("trim=")) is { } trim)
+        {
+            await musicEditor.ShowSnapshotPage("root");
+            musicEditor.PageMediaScopeBox.IsChecked = true;
+            musicEditor.MusicFileBox.Text = trim[5..];
+            musicEditor.RepeatBox.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, false);
+            var apply = ApplySelection();
+            musicEditor.MusicRangeButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            await apply;
+            async Task ApplySelection()
+            {
+                await Task.Yield();
+                var modal = Windows.OfType<MusicRangeWindow>().Single();
+                for (int attempt = 0; !modal.Apply.IsEnabled && attempt < 150; attempt++) await Task.Delay(100);
+                if (!modal.Apply.IsEnabled) { modal.Close(); throw new InvalidOperationException(modal.Status.Text); }
+                modal.From.Text = "00:01.500";
+                modal.Until.Text = "00:01.461";
+                if (modal.Apply.IsEnabled) { modal.Close(); throw new InvalidOperationException("Reversed range accepted"); }
+                modal.From.Text = "00:00.137";
+                modal.Apply.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            }
+            if (musicEditor.Result.MediaFor("root") is not { MusicStart: 0.137, MusicEnd: 1.461, RepeatMusic: false } ||
+                musicEditor.Result.MusicEnd != 0) throw new InvalidOperationException("Page music override failed");
+            musicEditor.CommonMusicButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (musicEditor.Result.MediaFor("scenes1") is not { MusicStart: 0.137, MusicEnd: 1.461, RepeatMusic: false })
+                throw new InvalidOperationException("Common music failed");
+            await Task.Delay(1000);
+        }
         if (e.Args.FirstOrDefault(a => a.StartsWith("remote=")) is { } remote && window is MenuEditorWindow piloted)
         {
             await piloted.TryRemote(remote[7..]);

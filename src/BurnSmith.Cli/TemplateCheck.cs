@@ -10,6 +10,41 @@ using BurnSmith.Core.Menu;
 /// </summary>
 static class TemplateCheck
 {
+    public static int Pagination() => MenuRenderer.Sta(() =>
+    {
+        var (models, _) = TemplateCatalog.Scan();
+        int failed = 0, cases = 0;
+        foreach (var model in models)
+        {
+            var issues = new List<string>();
+            foreach (var list in new[] { false, true })
+            foreach (var count in new[] { 1, 2, 5 })
+            {
+                var design = model.Design.Clone().French();
+                design.SceneList = design.BonusText = list;
+                design.ScenesPerPage = count;
+                design.BonusPerPage = count == 1 ? 2 : 1;
+                var content = list ? Series(null, 7, 2, 2, 3) : Film(null, 7, 2, 2, 3);
+                var label = $"{count}/{design.BonusPerPage} {(list ? "liste" : "grille")}";
+                Check(design, content, label, issues, false);
+                var pages = MenuBuilder.Build(design, content);
+                foreach (var bonus in new[] { false, true })
+                {
+                    var prefix = bonus ? "b" : list ? "e" : "c";
+                    var groups = pages.Select(p => p.Buttons.Where(b => b.Id.StartsWith(prefix) && int.TryParse(b.Id[1..], out _)).Select(b => b.Id).ToArray()).Where(g => g.Length > 0).ToArray();
+                    var expected = Enumerable.Range(1, bonus ? 3 : 7).Select(i => prefix + i).Chunk(MenuBuilder.PerPage(design, bonus));
+                    if (!groups.Select(g => string.Join(",", g)).SequenceEqual(expected.Select(g => string.Join(",", g))))
+                        issues.Add($"{label}: ordre ou nombre de boutons {prefix}");
+                }
+                cases++;
+            }
+            if (issues.Count > 0) failed++;
+            Console.WriteLine($"{(issues.Count == 0 ? "OK" : "FAIL")} {model.Design.Name} {string.Join(" ; ", issues.Take(2))}");
+        }
+        Console.WriteLine($"{models.Count} modèles, {cases} projets, {failed} à revoir");
+        return failed == 0 && cases > 0 ? 0 : 1;
+    });
+
     public static int TextAudit(string? only) => MenuRenderer.Sta(() =>
     {
         var (usable, _) = TemplateCatalog.Scan();

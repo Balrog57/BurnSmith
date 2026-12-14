@@ -494,6 +494,62 @@ public partial class MenuEditorWindow
 
     bool pageMediaSync;
 
+    PageMedia? LocalMedia() => working.PageMedias.FirstOrDefault(m =>
+        m.Page.Equals(current?.Id ?? "root", StringComparison.OrdinalIgnoreCase));
+
+    void ShowMusicRange()
+    {
+        var media = working.MediaFor(current?.Id ?? "root");
+        MusicRangeButton.IsEnabled = System.IO.File.Exists(media.Music);
+        MusicRangeLabel.Text = !MusicRangeButton.IsEnabled ? "" :
+            $"{media.MusicStart:0.000} s  –  " + (media.MusicEnd > 0 ? $"{media.MusicEnd:0.000} s" : Loc.T("Fin"));
+    }
+
+    void OnDetailsChanged(object sender, RoutedEventArgs e)
+    {
+        if (pageMediaSync || MediaDetails.DataContext is not PageMedia pm || LocalMedia() is not { } local || local.Page != pm.Page) return;
+        var previous = working.MediaFor(pm.Page);
+        if (pm.LoopStart != previous.LoopStart) local.LoopStart = pm.LoopStart;
+        if (pm.LoopSeconds != previous.LoopSeconds) local.LoopSeconds = pm.LoopSeconds;
+        if (pm.MusicFade != previous.MusicFade) local.MusicFade = pm.MusicFade;
+        if (pm.MusicFadeIn != previous.MusicFadeIn) local.MusicFadeIn = pm.MusicFadeIn;
+        if (pm.MusicFadeOut != previous.MusicFadeOut) local.MusicFadeOut = pm.MusicFadeOut;
+        if (pm.RepeatMusic != previous.RepeatMusic) local.RepeatMusic = pm.RepeatMusic;
+    }
+
+    void OnEnableMusic(object sender, RoutedEventArgs e)
+    {
+        if (pageMediaSync) return;
+        if (LocalMedia() is { } local) local.MusicEnabled = EnableMusic.IsChecked == true;
+        else working.MusicEnabled = EnableMusic.IsChecked == true;
+        Dirty();
+    }
+
+    void OnCommonMusic(object sender, RoutedEventArgs e)
+    {
+        working.ApplyMusicToAll(current?.Id ?? "root");
+        if (LocalMedia() is { } local && (local.Loop ?? working.Loop) == working.Loop &&
+            (local.LoopFile ?? working.LoopFile) == working.LoopFile && (local.LoopStart ?? working.LoopStart) == working.LoopStart &&
+            (local.LoopSeconds ?? working.LoopSeconds) == working.LoopSeconds &&
+            !working.PageMedias.Any(q => q != local && q.Page == MenuDesign.PageKind(local.Page)))
+            working.PageMedias.Remove(local);
+        Rebind();
+    }
+
+    void OnMusicRange(object sender, RoutedEventArgs e)
+    {
+        var design = BluRay.MenuMediaDesign(working, current?.Id ?? "root");
+        design.MusicEnabled = true; // Allow editing a muted track.
+        if (design.ExistingMusic() == null) { ShowMusicRange(); return; }
+        var editor = new MusicRangeWindow(design) { Owner = this };
+        if (editor.ShowDialog() != true) return;
+        if (LocalMedia() is { } local)
+            (local.MusicStart, local.MusicEnd) = (editor.StartSeconds, editor.EndSeconds);
+        else (working.MusicStart, working.MusicEnd) = (editor.StartSeconds, editor.EndSeconds);
+        ShowMusicRange();
+        Dirty();
+    }
+
     void SyncPageMediaToUi()
     {
         if (LoopBox == null || PageMediaScopeBox == null) return;
@@ -506,6 +562,19 @@ public partial class MenuEditorWindow
         LoopFileBox.Text = pm.LoopFile ?? "";
         MusicFileBox.Text = pm.Music ?? "";
         MusicVolumeSlider.Value = pm.MusicVolume ?? working.MusicVolume;
+        EnableMusic.IsChecked = pm.MusicEnabled;
+        if (LocalMedia() != null)
+        {
+            // Older projects inherit unset fields. Bind the effective values
+            // without turning inherited defaults into stored overrides.
+            if (MediaDetails.DataContext is not PageMedia prior || prior.Page != pid ||
+                prior.LoopStart != pm.LoopStart || prior.LoopSeconds != pm.LoopSeconds ||
+                prior.MusicFade != pm.MusicFade || prior.RepeatMusic != pm.RepeatMusic ||
+                prior.MusicFadeIn != pm.MusicFadeIn || prior.MusicFadeOut != pm.MusicFadeOut)
+                MediaDetails.DataContext = pm;
+        }
+        else MediaDetails.DataContext = working;
+        ShowMusicRange();
         pageMediaSync = false;
     }
 
@@ -516,7 +585,7 @@ public partial class MenuEditorWindow
         if (PageMediaScopeBox.IsChecked == true)
         {
             if (!working.PageMedias.Any(m => m.Page.Equals(pid, StringComparison.OrdinalIgnoreCase)))
-                working.PageMedias.Add(new PageMedia { Page = pid, Loop = working.Loop, LoopFile = working.LoopFile, Music = working.Music, MusicVolume = working.MusicVolume });
+                working.PageMedias.Add(working.MediaFor(pid));
         }
         else
         {
@@ -536,16 +605,22 @@ public partial class MenuEditorWindow
             if (pm == null) { pm = new PageMedia { Page = pid }; working.PageMedias.Add(pm); }
             pm.Loop = LoopBox.IsChecked == true;
             pm.LoopFile = string.IsNullOrWhiteSpace(LoopFileBox.Text) ? null : LoopFileBox.Text.Trim();
-            pm.Music = string.IsNullOrWhiteSpace(MusicFileBox.Text) ? null : MusicFileBox.Text.Trim();
+            if ((pm.Music ?? working.Music ?? "") != MusicFileBox.Text.Trim())
+            {
+                pm.MusicStart = pm.MusicEnd = 0;
+                pm.Music = MusicFileBox.Text.Trim();
+            }
             pm.MusicVolume = (int)MusicVolumeSlider.Value;
         }
         else
         {
             working.Loop = LoopBox.IsChecked == true;
             working.LoopFile = string.IsNullOrWhiteSpace(LoopFileBox.Text) ? null : LoopFileBox.Text.Trim();
+            if ((working.Music ?? "") != MusicFileBox.Text.Trim()) working.MusicStart = working.MusicEnd = 0;
             working.Music = string.IsNullOrWhiteSpace(MusicFileBox.Text) ? null : MusicFileBox.Text.Trim();
             working.MusicVolume = (int)MusicVolumeSlider.Value;
         }
+        ShowMusicRange();
         Dirty();
     }
 
@@ -661,9 +736,14 @@ public partial class MenuEditorWindow
             {
                 var pm = working.PageMedias.FirstOrDefault(m => m.Page.Equals(current.Id, StringComparison.OrdinalIgnoreCase));
                 if (pm == null) { pm = new PageMedia { Page = current.Id }; working.PageMedias.Add(pm); }
+                if (pm.Music != f) pm.MusicStart = pm.MusicEnd = 0;
                 pm.Music = f;
             }
-            else working.Music = f;
+            else
+            {
+                if (working.Music != f) working.MusicStart = working.MusicEnd = 0;
+                working.Music = f;
+            }
         });
 
     void OnBgRemove(object s, RoutedEventArgs e)

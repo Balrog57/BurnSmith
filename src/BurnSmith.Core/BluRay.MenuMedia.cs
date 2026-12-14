@@ -8,7 +8,7 @@ public static partial class BluRay
     public static MenuDesign MenuMediaDesign(MenuDesign design, string page) =>
         MediaSpec.From(design, design.MediaFor(page)).ToDesign(design);
 
-    internal sealed record MediaSpec(bool Loop, string? LoopFile, int LoopStart, int LoopSeconds, string? Music, int MusicStart, int MusicVolume, int MusicFade)
+    internal sealed record MediaSpec(bool Loop, string? LoopFile, int LoopStart, int LoopSeconds, string? Music, double MusicStart, double MusicEnd, bool MusicFadeIn, bool MusicFadeOut, bool RepeatMusic, bool MusicEnabled, int MusicVolume, int MusicFade)
     {
         public static MediaSpec From(MenuDesign root, PageMedia pm) => new(
             pm.Loop ?? root.Loop,
@@ -17,6 +17,11 @@ public static partial class BluRay
             pm.LoopSeconds ?? root.LoopSeconds,
             pm.Music ?? root.Music,
             pm.MusicStart ?? root.MusicStart,
+            pm.MusicEnd ?? root.MusicEnd,
+            pm.MusicFadeIn ?? root.MusicFadeIn,
+            pm.MusicFadeOut ?? root.MusicFadeOut,
+            pm.RepeatMusic ?? root.RepeatMusic,
+            pm.MusicEnabled ?? root.MusicEnabled,
             pm.MusicVolume ?? root.MusicVolume,
             pm.MusicFade ?? root.MusicFade);
 
@@ -29,6 +34,11 @@ public static partial class BluRay
             d.LoopSeconds = LoopSeconds;
             d.Music = Music;
             d.MusicStart = MusicStart;
+            d.MusicEnd = MusicEnd;
+            d.MusicFadeIn = MusicFadeIn;
+            d.MusicFadeOut = MusicFadeOut;
+            d.RepeatMusic = RepeatMusic;
+            d.MusicEnabled = MusicEnabled;
             d.MusicVolume = MusicVolume;
             d.MusicFade = MusicFade;
             return d;

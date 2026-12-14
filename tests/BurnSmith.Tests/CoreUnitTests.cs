@@ -12,6 +12,25 @@ namespace BurnSmith.Tests;
 public sealed class CoreUnitTests
 {
     [Fact]
+    public void PageMusicSurvivesPersistenceAndUsesDistinctMedia()
+    {
+        var d = System.Text.Json.JsonSerializer.Deserialize<MenuDesign>("""{"MusicStart":2}""")!;
+        Assert.Equal((2d, 6d), d.MusicRange(6));
+        d.PageMedias.Add(new PageMedia { Page = "root", MusicStart = 0.137, MusicEnd = 1.461, RepeatMusic = false, MusicFadeIn = false });
+        var saved = System.Text.Json.JsonSerializer.Deserialize<MenuDesign>(System.Text.Json.JsonSerializer.Serialize(d))!;
+        var root = BluRay.MenuMediaDesign(saved, "root");
+        Assert.Equal((0.137, 1.461), root.MusicRange(3));
+        Assert.False(root.RepeatMusic);
+        Assert.False(root.MusicFadeIn);
+        Assert.True(BluRay.MenuMediaDesign(saved, "scenes1").RepeatMusic);
+        Assert.Throws<InvalidDataException>(() => root.MusicRange(1));
+        root.MusicEnd = 0.1;
+        Assert.Throws<InvalidDataException>(() => root.MusicRange(3));
+        root.MusicEnd = 1.462;
+        Assert.NotEqual(BluRay.MediaSpec.From(saved, saved.MediaFor("root")), BluRay.MediaSpec.From(root, new PageMedia()));
+    }
+
+    [Fact]
     public void MusicEnvelopeKeepsLegacyDefaultsAndSeparatesFades()
     {
         var d = new MenuDesign { MusicFade = 3 };
@@ -21,6 +40,22 @@ public sealed class CoreUnitTests
         Assert.Equal(",afade=t=out:st=3:d=2", d.MusicEnvelope(5));
         d.MusicFadeOut = false;
         Assert.Empty(d.MusicEnvelope(5));
+    }
+
+    [Fact]
+    public void CommonMusicKeepsTheVideoAndItsTiming()
+    {
+        var d = new MenuDesign { Music = "a.wav", MusicStart = 0.1, MusicEnd = 1.4 };
+        d.PageMedias.Add(new PageMedia { Page = "root", Music = "b.wav", MusicStart = 0.2, RepeatMusic = false });
+        d.PageMedias.Add(new PageMedia { Page = "scenes1", LoopFile = "movie.mkv", LoopStart = 9, MusicEnabled = false });
+        d.ApplyMusicToAll("root");
+        var page = BluRay.MenuMediaDesign(d, "scenes1");
+        Assert.Equal("movie.mkv", page.LoopFile);
+        Assert.Equal(9, page.LoopStart);
+        Assert.Equal("b.wav", page.Music);
+        Assert.True(page.MusicEnabled);
+        Assert.False(page.RepeatMusic);
+        Assert.Equal((0.2, 1.4), page.MusicRange(3));
     }
 
     [Fact]

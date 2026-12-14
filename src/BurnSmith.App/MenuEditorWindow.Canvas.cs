@@ -42,6 +42,8 @@ public partial class MenuEditorWindow
         if (top == null) { Status.Text = ""; return; }
         var target = top.ButtonId switch
         {
+            "button prev" => Loc.T("Précédent"),
+            "button next" => Loc.T("Suivant"),
             "button settings" => working.SettingsLabel,
             "button play" => working.PlayLabel,
             "button scenes" => working.ScenesLabel,

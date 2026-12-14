@@ -163,6 +163,13 @@ public sealed class MenuDesign
     /// A template that describes such a list places the lines itself; the others fall back to the grid.
     /// </summary>
     public bool SceneList { get; set; }
+    public int ScenesPerPage { get; set; } // 0 uses every available slot
+    public int BonusPerPage { get; set; }
+    internal int PageSize(int capacity, bool bonus)
+    {
+        var limit = bonus ? BonusPerPage : ScenesPerPage;
+        return limit > 0 ? Math.Min(capacity, limit) : capacity;
+    }
     /// <summary>No main page: the first scene (or episode) page is the menu, with play, bonus and settings under its grid. Nothing changes when there is no grid.</summary>
     public bool ScenesOnly { get; set; }
     /// <summary>A disc of several videos leaves its first one out of the episode pages; « Tout lire » still plays it first.</summary>
@@ -205,23 +212,34 @@ public sealed class MenuDesign
     /// black picture carries the sound. Null = no music. The loop restarts at its end (on a DVD also when another page is opened).
     /// </summary>
     public string? Music { get; set; }
-    public int MusicStart { get; set; }
+    public double MusicStart { get; set; }
+    public double MusicEnd { get; set; } // seconds, exclusive. Zero follows the end of the source.
+    public (double Start, double End) MusicRange(double duration)
+    {
+        var start = Math.Round(MusicStart, 3);
+        var end = MusicEnd == 0 ? duration : Math.Round(MusicEnd, 3);
+        if (!double.IsFinite(start) || !double.IsFinite(end) || !double.IsFinite(duration)
+            || start < 0 || end <= start || end > duration + 0.0005 || start >= duration)
+            throw new InvalidDataException($"Plage musicale invalide ({start:0.000} – {end:0.000} s, durée {duration:0.000} s).");
+        return (start, Math.Min(duration, end));
+    }
     public int MusicVolume { get; set; } = 100;
     public int MusicFade { get; set; } = 2;
     public bool MusicFadeIn { get; set; } = true;
     public bool MusicFadeOut { get; set; } = true;
+    public bool MusicEnabled { get; set; } = true;
     public bool RepeatMusic { get; set; } = true;
 
-    public string MusicEnvelope(int seconds)
+    public string MusicEnvelope(double seconds)
     {
-        var fade = Math.Clamp(MusicFade, 0, seconds / 2);
+        var fade = Math.Min(Math.Max(MusicFade, 0), seconds >= 2 ? Math.Floor(seconds / 2) : seconds / 2);
         if (fade == 0) return "";
-        return (MusicFadeIn ? $",afade=t=in:st=0:d={fade}" : "")
-            + (MusicFadeOut ? $",afade=t=out:st={seconds - fade}:d={fade}" : "");
+        return (MusicFadeIn ? FormattableString.Invariant($",afade=t=in:st=0:d={fade:0.######}") : "")
+            + (MusicFadeOut ? FormattableString.Invariant($",afade=t=out:st={seconds - fade:0.######}:d={fade:0.######}") : "");
     }
 
     /// <summary>The music file when it is set and exists, else null.</summary>
-    public string? ExistingMusic() => Music is { Length: > 0 } m && File.Exists(m) ? m : null;
+    public string? ExistingMusic() => MusicEnabled && Music is { Length: > 0 } m && File.Exists(m) ? m : null;
 
     /// <summary>Studio extensions: non-destructive native overrides, blank/free pages, default focus buttons, per-page media, pop-up layout and navigation sounds.</summary>
     public List<NativeElementOverride> NativeOverrides { get; set; } = [];
@@ -247,9 +265,36 @@ public sealed class MenuDesign
             LoopSeconds = picked?.LoopSeconds ?? LoopSeconds,
             Music = picked?.Music ?? Music,
             MusicStart = picked?.MusicStart ?? MusicStart,
+            MusicEnd = picked?.MusicEnd ?? MusicEnd,
+            MusicFadeIn = picked?.MusicFadeIn ?? MusicFadeIn,
+            MusicFadeOut = picked?.MusicFadeOut ?? MusicFadeOut,
+            MusicEnabled = picked?.MusicEnabled ?? MusicEnabled,
+            RepeatMusic = picked?.RepeatMusic ?? RepeatMusic,
             MusicVolume = picked?.MusicVolume ?? MusicVolume,
             MusicFade = picked?.MusicFade ?? MusicFade,
         };
+    }
+
+    // A common soundtrack must not replace the per-page video or its timing.
+    public void ApplyMusicToAll(string page)
+    {
+        var source = MediaFor(page);
+        Music = source.Music;
+        MusicEnabled = source.MusicEnabled!.Value;
+        MusicStart = source.MusicStart!.Value;
+        MusicEnd = source.MusicEnd!.Value;
+        MusicFade = source.MusicFade!.Value;
+        MusicFadeIn = source.MusicFadeIn!.Value;
+        MusicFadeOut = source.MusicFadeOut!.Value;
+        RepeatMusic = source.RepeatMusic!.Value;
+        MusicVolume = source.MusicVolume!.Value;
+        foreach (var item in PageMedias)
+        {
+            item.Music = null;
+            item.MusicStart = item.MusicEnd = null;
+            item.MusicFade = item.MusicVolume = null;
+            item.MusicEnabled = item.MusicFadeIn = item.MusicFadeOut = item.RepeatMusic = null;
+        }
     }
 
     /// <summary>A copy safe to edit: the free elements and studio overrides are copied too.</summary>

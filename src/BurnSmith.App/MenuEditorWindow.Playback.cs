@@ -284,6 +284,7 @@ public partial class MenuEditorWindow
     {
         var token = session.Token;
         var music = design.ExistingMusic();
+        string? rendered = null;
         try
         {
             var (duration, video, audio) = await Task.Run(() =>
@@ -300,16 +301,8 @@ public partial class MenuEditorWindow
                 }
                 if (music != null)
                 {
-                    var audible = seconds;
-                    if (!design.RepeatMusic)
-                    {
-                        var durationText = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", music]);
-                        if (double.TryParse(durationText, NumberStyles.Float, CultureInfo.InvariantCulture, out var length))
-                            audible = Math.Clamp((int)Math.Ceiling(length - Math.Max(0, design.MusicStart)), 0, seconds);
-                    }
-                    var level = (design.MusicVolume / 100.0).ToString(CultureInfo.InvariantCulture);
-                    sound = new(music, Math.Max(0, design.MusicStart), 0,
-                        $"volume={level}" + design.MusicEnvelope(audible), design.RepeatMusic);
+                    rendered = Directory.CreateTempSubdirectory("bs-menu-preview-").FullName;
+                    Tools.WithCancel(token, () => sound = new(BluRay.PrepareMusic(design, music, seconds, rendered, _ => { }), 0, 0, "anull"));
                 }
                 return (seconds, picture, sound);
             }, token);
@@ -329,6 +322,7 @@ public partial class MenuEditorWindow
         catch (Exception ex) when (ex is not OutOfMemoryException && token.IsCancellationRequested) { }
         finally
         {
+            if (rendered != null) Tools.TryDelete(rendered);
             if (ReferenceEquals(previewSession, session)) previewSession = null;
             session.Dispose();
         }

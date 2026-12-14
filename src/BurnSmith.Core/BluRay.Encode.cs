@@ -301,31 +301,31 @@ public static partial class BluRay
         // without music, a moving menu with a clip of its own (a template's moving background) lasts as long as that clip
         var music = menu.ExistingMusic() ?? (menu.Loop && menu.LoopFile is { Length: > 0 } clip && File.Exists(clip) ? clip : null);
         var shown = music == null ? "" : Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", music]).Trim();
-        var from = menu.ExistingMusic() == null ? menu.LoopStart : menu.MusicStart;
-        return double.TryParse(shown, NumberStyles.Float, Inv, out var length) ? Math.Clamp((int)Math.Floor(length - Math.Max(0, from)), 5, max) : Math.Min(30, max);
+        if (!double.TryParse(shown, NumberStyles.Float, Inv, out var length)) return Math.Min(30, max);
+        if (menu.ExistingMusic() == null) return Math.Clamp((int)Math.Floor(length - Math.Max(0, menu.LoopStart)), 5, max);
+        var (start, end) = menu.MusicRange(length);
+        return Math.Clamp((int)Math.Ceiling(end - start), 5, max);
     }
 
     /// <summary>
     /// The menu music as one file any encoder takes: from <see cref="MenuDesign.MusicStart"/>, repeated to fill <paramref name="seconds"/>, at
     /// <see cref="MenuDesign.MusicVolume"/> %, faded in and out by <see cref="MenuDesign.MusicFade"/> seconds, 48 kHz stereo (a disc does not take 44.1 kHz).
     /// </summary>
-    internal static string PrepareMusic(MenuDesign menu, string music, int seconds, string work, Action<string> log)
+    public static string PrepareMusic(MenuDesign menu, string music, int seconds, string work, Action<string> log)
     {
         const double MusicLufs = -27; // integrated loudness of a film's soundtrack on disc, roughly: the menu should not shout over it
         var ffmpeg = Tools.Find("ffmpeg.exe");
         // not Probe: it wants a video stream
         var shown = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", music]).Trim();
         if (!double.TryParse(shown, CultureInfo.InvariantCulture, out var length)) throw new InvalidDataException($"{Path.GetFileName(music)}: not an audio file");
-        var start = Math.Max(0, menu.MusicStart);
-        if (start >= length - 1)
-        {
-            log($"warning: the music lasts {length:0} s, so it starts at 0 instead of {start} s");
-            start = 0;
-        }
+        var (start, end) = menu.MusicRange(length);
         Directory.CreateDirectory(work);
         var part = Path.Combine(work, "music_part.wav");
-        Tools.Run(ffmpeg, ["-y", "-v", "error", "-ss", start.ToString(Inv), "-i", music, "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000", part], log); // -vn: cover art is a video stream
-        if (new FileInfo(part).Length < 100_000) throw new InvalidDataException($"{Path.GetFileName(music)}: nothing to play from {start} s"); // looping an empty file never ends
+        // Trim after resampling. One millisecond is exactly 48 stereo sample frames.
+        var trim = $"aresample=48000,atrim=start_sample={(long)Math.Round(start * 48000)}"
+            + (menu.MusicEnd == 0 ? "" : $":end_sample={(long)Math.Round(end * 48000)}") + ",asetpts=PTS-STARTPTS";
+        Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", music, "-map", "0:a:0", "-vn", "-af", trim, "-ac", "2", "-ar", "48000", part], log);
+        if (new FileInfo(part).Length <= 80) throw new InvalidDataException($"{Path.GetFileName(music)}: nothing to play from {start} s");
         // a song is mastered far louder than a film (Bright: menu song -11 LUFS, film -25): one linear gain down to a film's level, never up (no clipping)
         double? loudness = null;
         Tools.Run(ffmpeg, ["-hide_banner", "-nostats", "-i", part, "-af", "ebur128", "-f", "null", "-"],
@@ -333,7 +333,7 @@ public static partial class BluRay
         var gain = loudness is double lufs && lufs > MusicLufs ? Math.Pow(10, (MusicLufs - lufs) / 20) : 1;
         if (gain < 1) log($"menu music: {loudness:0.0} LUFS brought down to {MusicLufs} LUFS, a film's loudness");
         var filter = $"volume={(gain * Math.Clamp(menu.MusicVolume, 0, 300) / 100.0).ToString("0.#####", Inv)}"
-            + menu.MusicEnvelope(menu.RepeatMusic ? seconds : Math.Min(seconds, (int)Math.Ceiling(length - start))) + ",apad";
+            + menu.MusicEnvelope(menu.RepeatMusic ? seconds : Math.Min(seconds, end - start)) + ",apad";
         var output = Path.Combine(work, "music.wav");
         Tools.Run(ffmpeg, ["-y", "-v", "error", "-stream_loop", menu.RepeatMusic ? "-1" : "0", "-i", part, "-t", seconds.ToString(Inv), "-af", filter, "-ac", "2", "-ar", "48000", output], log);
         return output;
@@ -345,7 +345,7 @@ public static partial class BluRay
     /// A static menu uses black video behind its opaque graphics. Its audio is the chosen music or generated silence.
     /// </summary>
     static void MuxLoop(BluRayJob job, string work, Action<string> log) =>
-        MuxLoopForSpec(job, job.Menu!, LoopPlaylist, null, work, log);
+        MuxLoopForSpec(job, MenuMediaDesign(job.Menu!, "root"), LoopPlaylist, null, work, log);
 
     /// <summary>How the video of a menu clip is encoded: 10-bit HEVC like a 4K film (see Prepare; only the base layer of a Dolby Vision film is taken, as HDR10), else H.264 within a Blu-ray's limits.</summary>
     internal static string[] MenuCodec(bool uhd, string hdr, string fps, int h) => uhd

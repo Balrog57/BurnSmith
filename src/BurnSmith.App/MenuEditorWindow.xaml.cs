@@ -166,6 +166,7 @@ public partial class MenuEditorWindow : Window
     /// <summary>The design and video renames as they stand become a step when they differ from the last one.</summary>
     void Remember()
     {
+        SyncPageCounts();
         var json = System.Text.Json.JsonSerializer.Serialize(new { working, renamed });
         if (kept?.Json == json) return;
         if (kept is { } previous) { undo.Push(previous); redo.Clear(); }
@@ -221,7 +222,8 @@ public partial class MenuEditorWindow : Window
         Props.DataContext = null;
         Props.DataContext = working;
         Look.IsEnabled = GridLook.IsEnabled = working.TemplateDir == null;
-        GridNote.Visibility = working.TemplateDir == null ? Visibility.Collapsed : Visibility.Visible;
+        GridLook.Visibility = working.TemplateDir == null ? Visibility.Visible : Visibility.Collapsed;
+        SyncPageCounts();
         LookNote.Visibility = Detach.Visibility = working.TemplateDir == null ? Visibility.Collapsed : Visibility.Visible;
         SelectBackground();
         HlBox.SelectedValue = working.HighlightStyle;
@@ -238,6 +240,39 @@ public partial class MenuEditorWindow : Window
         sceneModeSync = false;
         RefreshElemList();
         ShowElem();
+        Dirty();
+    }
+
+    bool countSync;
+    void SyncPageCounts()
+    {
+        countSync = true;
+        try
+        {
+            foreach (var bonus in new[] { false, true })
+            {
+                var box = bonus ? BonusCountBox : SceneCountBox;
+                int capacity;
+                try { capacity = MenuBuilder.Capacity(working, bonus); }
+                catch (System.IO.IOException) { return; } // Render reports a missing template.
+                if (capacity < 1 || capacity > 1000) return; // Avoid populating the UI from a malformed project.
+                if (box.Items.Count != capacity + 1)
+                {
+                    box.Items.Clear();
+                    box.Items.Add($"Auto ({capacity})");
+                    for (int i = 1; i <= capacity; i++) box.Items.Add(i);
+                }
+                box.SelectedIndex = Math.Clamp(bonus ? working.BonusPerPage : working.ScenesPerPage, 0, capacity);
+            }
+        }
+        finally { countSync = false; }
+    }
+
+    void OnPageCount(object sender, SelectionChangedEventArgs e)
+    {
+        if (countSync || sender is not ComboBox { SelectedIndex: >= 0 } box) return;
+        if (box == SceneCountBox) working.ScenesPerPage = box.SelectedIndex;
+        else working.BonusPerPage = box.SelectedIndex;
         Dirty();
     }
 

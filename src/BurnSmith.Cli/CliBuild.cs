@@ -232,9 +232,34 @@ internal static class CliBuild
         if (design != null && Opt(a, "--music") is { } mu)
         {
             design.Music = Path.GetFullPath(mu);
-            if (int.TryParse(Opt(a, "--music-start"), out var ms)) design.MusicStart = ms;
+            design.MusicEnabled = true;
+            design.MusicStart = 0;
+            design.MusicEnd = 0;
             if (int.TryParse(Opt(a, "--music-volume"), out var mv)) design.MusicVolume = mv;
             if (int.TryParse(Opt(a, "--music-fade"), out var mf)) design.MusicFade = mf;
+        }
+        if (design != null)
+        {
+            double TimeOption(string key, double fallback)
+            {
+                if (!a.Contains(key)) return fallback;
+                if (double.TryParse(Opt(a, key), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+                    && double.IsFinite(value) && value == Math.Round(value, 3)) return value;
+                throw new ArgumentException(key + " expects seconds with at most three decimals.");
+            }
+            design.MusicStart = TimeOption("--music-start", design.MusicStart);
+            design.MusicEnd = TimeOption("--music-end", design.MusicEnd);
+            if (design.MusicEnd != 0 && design.MusicEnd <= design.MusicStart) throw new ArgumentException("--music-end must follow --music-start");
+            if (a.Contains("--music-once")) design.RepeatMusic = false;
+            foreach (var bonus in new[] { false, true })
+            {
+                var key = bonus ? "--bonus-per-page" : "--scenes-per-page";
+                if (!a.Contains(key)) continue;
+                if (!int.TryParse(Opt(a, key), out var count) || count < 0 || count > MenuBuilder.Capacity(design, bonus))
+                    throw new ArgumentException($"{key}: 0..{MenuBuilder.Capacity(design, bonus)}");
+                if (bonus) design.BonusPerPage = count;
+                else design.ScenesPerPage = count;
+            }
         }
         var chapters = int.TryParse(Opt(a, "--chapters"), out var m) ? m : 5;
         var videoAt = a.Select((v, i) => (v, i)).Where(x => x.v == "--video").Select(x => x.i).ToList();
