@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         public string DurationText => Timecode.Format(Math.Floor(OnDisc.Duration));
         public string? DurationTip => ToDisc() is { Trimmed: true } ? $"Durée d'origine : {Timecode.Format(Math.Floor(Info.Duration))}" : null;
         public string Hdr => Info.Stereo.Length > 0 ? Info.Hdr + " 3D" : Info.Hdr; // 3D side by side or top and bottom: made half-size for a 3D TV
-        public string AudioText => Summary(ToDisc().KeptAudio(Tracks).Select(a => a.Name).ToList()); // in disc order: the default one first
+        public string AudioText => Summary(ToDisc().KeptAudio(Tracks).Select(a => a.Name.StartsWith("?") ? a.Codec.ToUpperInvariant() + a.Name[1..] : a.Name).ToList()); // in disc order: the default one first
         public string SubText => Summary(Subs.OrderBy(i => i == DefaultSub ? 0 : 1).Select(i => (Tracks.Subtitles.FirstOrDefault(t => t.Index == i)?.Name ?? "?") + (i == DefaultSub ? " (défaut)" : "")).ToList());
 
         static string Summary(List<string> names) => names.Count == 0 ? "Aucun" : names.Count == 1 ? names[0] : $"{names[0]} +{names.Count - 1}";
@@ -575,7 +575,10 @@ public partial class MainWindow : Window
             if (kind == "uhd" && !encode.ForceReencode && titles.Any(t => t.Info.VideoCodec != "hevc" || t.Info.Height != 2160)) note = "\nPassthrough : sources HEVC 2160p seulement";
         }
         CapBar.Value = cap.Unlimited ? 0 : Math.Min(100, est / cap.Gb * 100);
-        CapText.Text = cap.Unlimited ? $"{est:0.00} Go, sans limite de taille{note}" : $"{est:0.00} Go / {cap.Usable:0.#} Go utilisables{note}";
+        static string Size(double gb) => gb is > 0 and < 0.1
+            ? gb < 0.001 ? $"{Math.Ceiling(gb * 1e6):0} ko" : $"{gb * 1000:0.0} Mo"
+            : $"{gb:0.00} Go";
+        CapText.Text = cap.Unlimited ? $"{Size(est)}, sans limite de taille{note}" : $"{Size(est)} / {cap.Usable:0.#} Go utilisables{note}";
         if (SplitSuggestPanel != null)
         {
             var probedItems = titles.Select(t => (t.ToDisc(), t.OnDisc)).ToList();
@@ -588,7 +591,7 @@ public partial class MainWindow : Window
             }
             else SplitSuggestPanel.Visibility = Visibility.Collapsed;
         }
-        ProjectInfo.Text = titles.Count == 0 ? "" : $"{titles.Count} vidéo{(titles.Count > 1 ? "s" : "")}{(titles.Any(t => t.Bonus) ? $" (dont {titles.Count(t => t.Bonus)} bonus)" : "")}{(titles.Any(t => t.Intro) ? " (dont une vidéo de début)" : "")}  ·  {titles.Sum(t => Tools.SizeOf(t.Path)) / 1e9:0.0} Go";
+        ProjectInfo.Text = titles.Count == 0 ? "" : $"{titles.Count} vidéo{(titles.Count > 1 ? "s" : "")}{(titles.Any(t => t.Bonus) ? $" (dont {titles.Count(t => t.Bonus)} bonus)" : "")}{(titles.Any(t => t.Intro) ? " (dont une vidéo de début)" : "")}  ·  {Size(titles.Sum(t => Tools.SizeOf(t.Path)) / 1e9)}";
     }
 
     /// <summary>Size in GB of the Blu-ray for an output and an encoding (the video at the fitted rate, plus audio and menu); null for a DVD, a 4K disc or no video.</summary>

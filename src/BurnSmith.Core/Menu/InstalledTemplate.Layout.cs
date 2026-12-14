@@ -273,6 +273,24 @@ public sealed partial class InstalledTemplate
         if (number > 1 || around) Nav("prev", "left", "leftbuttontimage", "<", new MenuAction("page", PageId(d, prefix, number > 1 ? number - 1 : total)));
         if (root == null) Nav("home", "home", "homebuttontimage", "⌂", new MenuAction("page", "root"));
         if (number < total || around) Nav("next", "right", "rightbuttontimage", ">", new MenuAction("page", PageId(d, prefix, number < total ? number + 1 : 1)));
+        // Streaming (also used by Saison) draws the arrows over the outer thumbnails.
+        // Leave the artwork intact but reserve the arrow strip for navigation.
+        if (Name == "Streaming")
+        {
+            foreach (var arrow in buttons.Where(b => b.Id is "prev" or "next").ToArray())
+            {
+                var a = arrow.Rect;
+                for (int i = 0; i < buttons.Count; i++)
+                {
+                    var b = buttons[i];
+                    var r = b.Rect;
+                    if (!slots.Any(slot => slot.Rect() == r) || r.Y >= a.Y + a.H || r.Y + r.H <= a.Y) continue;
+                    int left = arrow.Id == "prev" ? Math.Max(r.X, a.X + a.W) : r.X;
+                    int right = arrow.Id == "next" ? Math.Min(r.X + r.W, a.X) : r.X + r.W;
+                    if (right > left) buttons[i] = b with { Rect = r with { X = left, W = right - left } };
+                }
+            }
+        }
         // whatever the template drew, a scene page must lead back to the menu and on to its neighbours: BurnSmith adds the missing buttons at the bottom
         bool Has(string id) => buttons.Any(b => b.Id == id);
         // in the middle of the bottom; on a one-page template, whose own buttons are down there on the right, at the left under its heading

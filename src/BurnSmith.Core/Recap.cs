@@ -13,12 +13,24 @@ public static class Recap
         var sources = job.Titles.Select(t => t.Cut((probe ?? BluRay.Probe)(t.Video))).ToList();
         var kbps = BluRay.TargetKbps(job, sources, _ => { });
         var copied = job.Titles.Select((t, i) => BluRay.CopiesVideo(job, t, sources[i], kbps)).ToList();
-        var useGpu = job.Encode?.Gpu != false && (job.Uhd ? BluRay.HardwareGpuHevc.Value != BluRay.GpuVendor.None : BluRay.HasGpu);
+        var converted = Enumerable.Range(0, copied.Count).Where(i => !copied[i]).ToList();
+        string? Processor(int i)
+        {
+            var h = BluRay.SourceSize(job, sources[i]).H;
+            return BluRay.CpuOnlyReason(job.Uhd, sources[i], BluRay.DiscRate(BluRay.Fps(job, sources[i]), h).Ffmpeg, h);
+        }
+        var useGpu = converted.Any(i => Processor(i) == null) && job.Encode?.Gpu != false && (job.Uhd ? BluRay.HardwareGpuHevc.Value != BluRay.GpuVendor.None : BluRay.HasGpu);
         double Speed() => useGpu ? (job.Uhd ? 1.5 : 4) : job.Uhd ? 0.25 : 1;
         var normalize = job.Encode?.NormalizeAudio == true;
         var lines = Lines(job.Titles, sources, copied, (a, t) => BluRay.BdAudio(a, t, job.Uhd, job.Encode), Speed, BluRay.EstimateGB(job, sources), job.CapacityGB,
                      job.Menu != null); // forced subtitles follow the sound through the menu
-        if (copied.Any(c => !c) && useGpu) lines.Add($"Encodage matériel actif : {BluRay.GpuLabel}.");
+        if (job.Uhd && sources.Where((s, i) => copied[i]).Any(s => s.Hdr == "Dolby Vision" && !s.DualLayer))
+            lines[0] = sources.Count == 1
+                ? "La base HDR10 sera copiée sans les métadonnées Dolby Vision. Consultez le détail par piste."
+                : "Les sources Dolby Vision monocouche copiées perdront leurs métadonnées Dolby Vision. Consultez le détail par piste.";
+        foreach (var i in converted)
+            if (Processor(i) is { } reason) lines.Add($"Vidéo {i + 1} sur processeur ({reason}).");
+            else if (useGpu) lines.Add($"Vidéo {i + 1} sur {BluRay.GpuLabel} si disponible.");
         if (normalize) lines.Add("Normalisation du volume audio (Loudness EBU R128) activée.");
         if (job.Avchd) lines.Add("Format de sortie : AVCHD (dossier AVCHD/BDMV pour clé USB ou carte SD).");
         if (job.HdmvMenu && job.Menu != null) lines.Add("Menu natif HDMV (sans Java, compatibilité maximale).");
@@ -73,8 +85,11 @@ public static class Recap
         var subs = titles[first].KeptSubtitles(sources[first]).Where(s => s.Supported).ToList();
         var shown = subs.FirstOrDefault(s => s.Index == titles[first].DefaultSubtitle);
         var forced = forcedFollowSound && audio.Count > 0 && BluRay.ForcedTracks([.. audio.Select(a => a.Lang)], [.. subs.Select(s => (s.Lang, s.Forced))]).Forced.Any(f => f.Audio == 1);
-        lines.Add(audio.Count == 0 ? "Au démarrage : pas de son."
-            : $"Au démarrage : son {audio[0].Name}, {(shown != null ? $"sous-titres {shown.Name} affichés" : forced ? "sous-titres forcés actifs" : "sans sous-titres")}.");
+        var initial = audio.FirstOrDefault();
+        if (initial != null && soundTo(initial, titles[first]) == "ac3" && initial.Channels > 6)
+            initial = initial with { Channels = 6 };
+        lines.Add(initial == null ? "Au démarrage : pas de son."
+            : $"Au démarrage : son {initial.Name}, {(shown != null ? $"sous-titres {shown.Name} affichés" : forced ? "sous-titres forcés actifs" : "sans sous-titres")}.");
         return lines;
     }
 

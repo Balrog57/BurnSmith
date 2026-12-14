@@ -156,8 +156,6 @@ def build(label, source, *args):
                 "--video",
                 work / source,
                 *args,
-                "--quality",
-                "source",
                 "--reencode",
                 "--no-menu",
                 "--out",

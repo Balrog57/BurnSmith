@@ -35,7 +35,7 @@
           </Grid>
         </Grid>
         <TextBlock x:Name="TreatNote" TextWrapping="Wrap" Opacity="0.65" Margin="0,12,0,0"
-                   Text="REMARQUE : Passthrough copie la vidéo telle quelle (sources HEVC 2160p, HDR10, HDR10+ et Dolby Vision profil 7 gardés). Conversion la refait en HEVC 10 bits 2160p en conservant HDR10, HDR10+ et Dolby Vision (profil 7 MEL)."/>
+                   Text="Passthrough conserve le Dolby Vision à deux couches. Pour une source 8.1 à couche unique, seule la base HDR10 est copiée. À cadence identique, la conversion conserve le HDR10+ ou recrée le Dolby Vision en profil 7 MEL sur le processeur."/>
 
         <CheckBox x:Name="AllowConversionBox" Content="Autoriser les conversions indiquées au précontrôle" Margin="0,10,0,0"/>
         <!-- DVD only: the TV standard and the picture shape of the titles -->

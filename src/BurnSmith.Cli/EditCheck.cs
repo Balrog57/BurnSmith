@@ -245,8 +245,8 @@ static class EditCheck
             playlist.U16(48); playlist.Str("00001M2TS", 9); playlist.Zero(39);
             playlist.U32(2); playlist.U16(0);
             File.WriteAllBytes(Path.Combine(bdmv, "PLAYLIST", "00001.mpls"), playlist.ToArray());
-            var packets = new byte[192 * 50];
-            for (var k = 0; k < 50; k++) packets[192 * k + 4] = 0x47;
+            var packets = new byte[192 * 64];
+            for (var k = 0; k < packets.Length / 192; k++) packets[192 * k + 4] = 0x47;
             var stream = Path.Combine(bdmv, "STREAM", "00001.m2ts");
             File.WriteAllBytes(stream, packets);
             var good = DiscCheck.Folder(discDir);
@@ -680,7 +680,7 @@ static class EditCheck
         {
             // "Adapter au disque": small source files only fit as they are when they are copied; an HEVC film is re-encoded, so it gets a bit rate (else CRF 17 has no size bound)
             BluRayJob fit = new([new DiscTitle("not-there.mkv")], "", null, false, "X", 5, new EncodeOptions(FitDisc: true), 23.3);
-            SourceInfo hevc = new("hevc", 1920, 1080, 23.976, "", 0, 3600, [], []), ready = hevc with { VideoCodec = "h264", PixFmt = "yuv420p", Profile = "High", Level = 41 };
+            SourceInfo hevc = new("hevc", 1920, 1080, 24000 / 1001.0, "", 0, 3600, [], []), ready = hevc with { VideoCodec = "h264", PixFmt = "yuv420p", Profile = "High", Level = 41 };
             Check("fit disc: an HEVC source that fits is still given a bit rate, a Blu-ray-ready H.264 one is copied",
                   BluRay.EstimateGB(fit, [hevc]) > 1 && BluRay.EstimateGB(fit, [ready]) == 0);
         }

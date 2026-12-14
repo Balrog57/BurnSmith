@@ -12,6 +12,25 @@ namespace BurnSmith.Tests;
 public sealed class CoreUnitTests
 {
     [Fact]
+    public void TimedStuffingIsDistinctFromRepeatedReplacementPackets()
+    {
+        var bytes = new byte[6144];
+        for (int i = 0; i < 32; i++)
+        {
+            var p = bytes.AsSpan(i * 192, 192);
+            BinaryPrimitives.WriteUInt32BigEndian(p, (uint)((0x3fffffff - 30 + i * 5177 + i / 2) & 0x3fffffff));
+            p[4] = 0x47; p[5] = 0x1f; p[6] = 0xff; p[7] = (byte)(0x10 | (i + 4) % 16);
+            p[8..].Fill(0xff);
+        }
+        Assert.True(DamageScan.TimedPadding(bytes));
+        bytes[192 + 7] = bytes[7];
+        Assert.False(DamageScan.TimedPadding(bytes));
+        bytes[192 + 7]++;
+        bytes[192 + 2] ^= 0x10;
+        Assert.False(DamageScan.TimedPadding(bytes));
+    }
+
+    [Fact]
     public void StrictSourceChecksEachTrackAndExactRate()
     {
         var title = new DiscTitle("sample.mkv", Audio: [0, 1], Subtitles: [0]);
@@ -27,6 +46,40 @@ public sealed class CoreUnitTests
         Assert.Equal("conversion", Plan(source with { Fps = 23.976 }).Tracks[0].Action);
         Assert.Equal("conversion", Plan(source with { Width = 960, Height = 540, Fps = 50 }).Tracks[0].Action);
         Assert.False(Plan(source with { Audio = [] }, true).CanBuild);
+    }
+
+    [Fact]
+    public void RecapReportsTheActualOutputAndTheProcessor()
+    {
+        var title = new DiscTitle("cut.ts", Audio: [0]);
+        var source = new SourceInfo("hevc", 3840, 2160, 24, "truehd", 8, 3,
+            [new(0, "truehd", 8, "fre", "", Lossless: true)], [], Hdr: "Dolby Vision",
+            PixFmt: "yuv420p10le", Profile: "Main 10", Level: 51,
+            DolbyVisionProfile: "8.1", DolbyVisionHdr10Base: true);
+        var job = new BluRayJob([title], "", Uhd: true);
+        Assert.Contains("sans les métadonnées", Recap.For(job, _ => source)[0]);
+        var forced = Recap.For(job with { Encode = new(ForceReencode: true) }, _ => source);
+        Assert.Contains(forced, line => line.Contains("processeur"));
+        Assert.DoesNotContain(forced, line => line.Contains("NVENC"));
+        var dvd = Recap.For(new DvdJob([title], ""), _ => source);
+        Assert.Contains("Français 5.1", dvd[^1]);
+    }
+
+    [Theory]
+    [InlineData(48000, 640, 6, "copy")]
+    [InlineData(44100, 448, 2, "lpcm")]
+    [InlineData(48000, 768, 6, "lpcm")]
+    [InlineData(48000, 640, 8, "lpcm")]
+    public void DolbyDigitalLimit(int hz, int kbps, int channels, string expected) =>
+        Assert.Equal(expected, BluRay.AudioMode(new(0, "ac3", channels, "fra", "", hz, kbps),
+            new DiscTitle("source"), false, new()));
+
+    [Fact]
+    public void SettingsBackStaysWithinTitleSafeArea()
+    {
+        var menu = MenuBuilder.Settings(new(), new(1, null, [], Audio: ["A", "B"]), null, null);
+        var back = menu.Buttons.Single(b => b.Id == "back").Rect;
+        Assert.True(back.Y + back.H <= MenuBuilder.H * 0.95);
     }
 
     [Fact]
@@ -464,8 +517,8 @@ public sealed class CoreUnitTests
             File.WriteAllBytes(Path.Combine(bdmv, "CLIPINF", "00001.clpi"), clpi.ToArray());
 
             // Minimal 192-byte M2TS packets carrying a PES start on PID 0x1100 (audio) so transport check passes
-            var packets = new byte[192 * 4];
-            for (var k = 0; k < 4; k++)
+            var packets = new byte[192 * 32];
+            for (var k = 0; k < 32; k++)
             {
                 packets[192 * k + 4] = 0x47;
                 packets[192 * k + 5] = (byte)(0x40 | (0x1100 >> 8)); // PUSI + PID high
@@ -530,6 +583,11 @@ public sealed class CoreUnitTests
             File.WriteAllBytes(Path.Combine(bdmv, "PLAYLIST", "00001.mpls"), MakeMpls(1)); // 48 kHz
 
             Assert.Empty(DiscCheck.Folder(dir));
+
+            var clipFile = Path.Combine(bdmv, "STREAM", "00001.m2ts");
+            File.WriteAllBytes(clipFile, packets[..^192]);
+            Assert.Contains(DiscCheck.Folder(dir), p => p.Contains("unité BDAV incomplète"));
+            File.WriteAllBytes(clipFile, packets);
 
             // Mismatched MOBJ0200 on UHD INDX0300 disc must be flagged
             var mobj0200 = MovieObjectFile.Write([[Nav.PlayPlaylist(1)]], "0200");

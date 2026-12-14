@@ -129,7 +129,7 @@ public static class Imapi
 
         log?.Invoke(dvd ? "iso: UDF 1.02 + ISO 9660, files in DVD-Video order" : "iso: IMAPI2FS (UDF 2.50)");
         // written beside it, then renamed once whole and checked: half an image (cancelled, disk full, FAT32's 4 GB) never bears the name that gets burnt, and an older one stays until then
-        var part = isoFile + ".part";
+        var part = isoFile + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
             if (!dvd) WriteImage(folder, part, label, false, progress, cancel);

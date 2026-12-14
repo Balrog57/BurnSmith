@@ -422,7 +422,8 @@ public partial class MainWindow
     {
         var dialog = new Window
         {
-            Owner = this, Title = "BurnSmith · " + Loc.T("Précontrôle"), Width = 790, Height = 480,
+            Owner = this, Title = "BurnSmith · " + Loc.T("Précontrôle"), Width = Math.Min(850, SystemParameters.WorkArea.Width), Height = Math.Min(530, SystemParameters.WorkArea.Height),
+            MinWidth = Math.Min(480, SystemParameters.WorkArea.Width), MinHeight = Math.Min(300, SystemParameters.WorkArea.Height),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background, Foreground = Foreground
         };
         var panel = new DockPanel { Margin = new Thickness(18) };
@@ -431,6 +432,12 @@ public partial class MainWindow
         DockPanel.SetDock(buttons, Dock.Bottom);
         panel.Children.Add(buttons);
         buttons.Children.Add(new Button { Content = Loc.T(plan.CanBuild ? "Annuler" : "Fermer"), IsCancel = true });
+        if (!plan.CanBuild && plan.Tracks.Any(t => t.Action == "conversion") && !plan.Tracks.Any(t => t.Action == "refus"))
+        {
+            var settings = new Button { Content = Loc.T("Paramètres avancés"), Margin = new Thickness(10, 0, 0, 0) };
+            settings.Click += (_, _) => { dialog.DialogResult = false; OnAdvanced(this, new RoutedEventArgs()); };
+            buttons.Children.Add(settings);
+        }
         if (plan.CanBuild)
         {
             var start = new Button { Content = Loc.T("Démarrer"), Margin = new Thickness(10, 0, 0, 0) };
@@ -445,10 +452,12 @@ public partial class MainWindow
                 : "Création bloquée. Pour autoriser les conversions, ouvrez les paramètres avancés."));
         }
         recap.Add("");
-        recap.AddRange(plan.Tracks.Select(t => t.ToString()));
+        recap.AddRange(plan.Tracks.OrderBy(t => t.Action switch { "refus" => 0, "conversion" => 1, _ => 2 })
+            .Select(t => t.ToString()));
         panel.Children.Add(new TextBox
         {
             Text = string.Join(Environment.NewLine, recap.Select(Loc.T)), IsReadOnly = true,
+            Padding = new Thickness(12), FontSize = 15, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Margin = new Thickness(0, 0, 0, 12), VerticalContentAlignment = VerticalAlignment.Top
         });
@@ -522,7 +531,6 @@ public partial class MainWindow
             if (dvd) Dvd.Build(new DvdJob(discTitles, outDir, menu, minutes, cap.Usable, enc, play, look), log, token, progress);
             else BluRay.Build(new BluRayJob(discTitles, outDir, menu, uhd, label.Length > 0 ? label : "BURNSMITH", minutes, enc, cap.Usable, play, look, hdmv, cap.Avchd), log, token, progress);
             var iso = IsoFile(outDir);
-            File.Delete(iso); // an image of an earlier build must never be burnt by mistake
             var checkDir = !dvd && cap.Avchd ? Path.Combine(outDir, "AVCHD") : outDir;
             var problems = DiscCheck.Folder(checkDir, cap.Gb);
             if (problems.Count > 0) throw new InvalidOperationException("Vérification de la structure du disque : " + string.Join(" ; ", problems));

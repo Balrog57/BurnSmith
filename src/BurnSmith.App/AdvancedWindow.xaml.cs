@@ -43,6 +43,7 @@ public partial class AdvancedWindow : Window
                           Func<Output, EncodeOptions, double?>? estimate = null, SubtitleStyle? subtitles = null, bool hdmvMenu = false)
     {
         InitializeComponent();
+        MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height - 16);
         HdmvMenu = hdmvMenu;
         (hdmvMenu ? MenuHdmv : MenuBdj).IsChecked = true;
         MenuKindPanel.Visibility = kind == "dvd" ? Visibility.Collapsed : Visibility.Visible; // a DVD's menu is always native

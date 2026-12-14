@@ -159,6 +159,9 @@ public static class DiscCheck
                 if (media.Size == 0 || media.Size % 192 != 0)
                 { problems.Add($"{shown} n'est pas fait de paquets entiers de 192 octets ({media.Size:N0} octets)"); continue; }
 
+                // BDAV aligned unit: 32 source packets, three logical sectors (BDA white paper §4.1).
+                if (media.Size % 6144 != 0)
+                    problems.Add($"{shown} : unité BDAV incomplète ({media.Size} octets, multiple de 6 144 attendu).");
                 CheckTransport(data, declared.Pids, programPids, shown, problems);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)

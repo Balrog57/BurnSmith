@@ -239,7 +239,6 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
         if (trial > 0) log($"trial disc: {trial} s of each video, in {dir}");
         if (Kind == "dvd") Dvd.Build(new DvdJob(list, dir, menu, ChapterMinutes, usable, Encode ?? new(), Playback, Subtitles), log, cancel, progress);
         else BluRay.Build(new BluRayJob(list, dir, menu, Kind == "uhd", label, ChapterMinutes, Encode ?? new(), usable, Playback, Subtitles, HdmvMenu, Avchd), log, cancel, progress);
-        File.Delete(IsoFile(dir)); // an image of an earlier build must never be burnt by mistake
         var checkDir = Avchd && Kind != "dvd" ? Path.Combine(dir, "AVCHD") : dir;
         var found = DiscCheck.Folder(checkDir, usable / 0.89);
         if (!Iso || found.Count > 0) return found;

@@ -12,7 +12,7 @@ public static class Iso
         if (!dvd && Udf.Interleaved(discFolder).Count > 0)
         {
             // under another name until it is whole, as Imapi.BuildImage does: a cancelled image already has its full size and its descriptors
-            var part = Path.GetFullPath(isoFile) + ".part";
+            var part = Path.GetFullPath(isoFile) + "." + Guid.NewGuid().ToString("N") + ".part";
             try { Udf.Write(discFolder, part, label, log, progress, cancel); }
             catch { try { File.Delete(part); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; }
             File.Move(part, Path.GetFullPath(isoFile), true);

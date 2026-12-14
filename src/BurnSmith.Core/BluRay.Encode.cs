@@ -444,11 +444,15 @@ public static partial class BluRay
     /// The disc carries Dolby Digital at 48 kHz and DTS-HD can also use 96 or 192 kHz.
     /// </summary>
     const string OverlapDrop = "noise=drop='if(lt(pts+duration/2,ld(0)),1,0*st(0,pts+duration))'"; // ld(0): where the last frame kept ends
+    internal static string? CpuOnlyReason(bool uhd, SourceInfo source, string rate, int height) =>
+        Fields(rate, height).Length > 0 ? "entrelacement" :
+        uhd && source.Hdr is "HDR10+" or "Dolby Vision" ? $"métadonnées {source.Hdr}" : null;
+
     static bool CopiesAudio(AudioTrack a, DiscTitle t, bool uhd, bool copyEac3, bool normalize = false) =>
         !normalize && t.Volume == 100 && t.AudioVolumeFilter(a.Index) == "" && (t.Start == 0 || uhd)
         && (t.Gaps.Count == 0 || t.Start == 0 && a is { Codec: "eac3", DiscEac3: false })
         && (a.Codec == "dts" && (a.SampleRate is 48000 or 96000 || a.SampleRate == 192000 && a.Channels <= 6)
-            || a.SampleRate == 48000 && (a.Codec == "ac3" || copyEac3 && a.Codec == "eac3"));
+            || a.SampleRate == 48000 && (a.Codec == "ac3" && a.Channels <= 6 && a.Kbps <= 640 || copyEac3 && a.Codec == "eac3"));
 
     static void RequireSupportedDolbyBase(SourceInfo source, string title)
     {
@@ -563,7 +567,7 @@ public static partial class BluRay
         var firstFilter = string.Join(",", new[] { autoDeint, tone }.Where(f => f.Length > 0));
         // Hardware GPU (NVIDIA NVENC -> Intel QuickSync -> AMD AMF). CPU when the GPU cannot: 25i/29.97i fields (x264 PsF), 4K HDR10+/DV, or no compatible GPU.
         var vendor = forceCpu ? GpuVendor.None : job.Uhd ? HardwareGpuHevc.Value : HardwareGpu.Value.Vendor;
-        var cpuOnly = forceCpu ? "repli CPU" : Fields(rate, h).Length > 0 ? "interlaced output" : job.Uhd && s.Hdr is "HDR10+" or "Dolby Vision" ? s.Hdr + " metadata" : vendor == GpuVendor.None ? "aucun encodeur GPU compatible" : null;
+        var cpuOnly = forceCpu ? "repli CPU" : CpuOnlyReason(job.Uhd, s, rate, h) ?? (vendor == GpuVendor.None ? "aucun encodeur GPU compatible" : null);
         var gpu = !videoOk && enc.Gpu && cpuOnly == null;
         if (!videoOk && enc.Gpu && !gpu) log($"{title.DisplayName}: encoded by the processor ({cpuOnly})");
         else if (gpu) log($"{title.DisplayName}: encodage matériel ({HardwareGpu.Value.Label})");

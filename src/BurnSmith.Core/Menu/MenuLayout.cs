@@ -162,7 +162,7 @@ public static partial class MenuBuilder
         {
             if (!custom.Id.StartsWith("custom-") || !custom.Id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-')
                 || !pageIds.Add(custom.Id)) continue;
-            var back = new Box((W - 300) / 2, 950, 300, 90);
+            var back = new Box((W - 300) / 2, 930, 300, 90);
             var ops = new List<Op> { new Label(custom.Title, new Box(0, 60, W, 120), 80, true) };
             ops.AddRange(Button(d, back, d.BackLabel, 46));
             pages.Add(new MenuPage(custom.Id, ops, [new MenuButton("back", back, new MenuAction("page", custom.Parent))]));
@@ -408,7 +408,7 @@ public static partial class MenuBuilder
         var pitch = Math.Min(72, (bottom - top) / Math.Max(1, lines.Count));
         for (var i = 0; i < lines.Count; i++)
             ops.Add(new Label(lines[i], new Box(160, top + i * pitch, W - 320, pitch), Math.Clamp(pitch * 3 / 5, 24, 44), false));
-        var back = new Box((W - 300) / 2, 950, 300, 90);
+        var back = new Box((W - 300) / 2, 930, 300, 90);
         ops.AddRange(Button(d, back, d.BackLabel, 46));
         return new MenuPage("credits", ops, [new MenuButton("back", back, new MenuAction("page", "root"))]);
     }
@@ -700,7 +700,7 @@ public static partial class MenuBuilder
         var subNames = subs.Count > 0 ? new[] { d.OffLabel }.Concat(subs).ToList() : [];
         var right = subs.Count > 0 ? Column(d.SubtitlesLabel, SubX(), subNames, 0, "s", "sub", activeSub, subtitleNumbers) : [];
 
-        var back = pack?.SetupBack ?? new Box((W - 300) / 2, 950, 300, 90);
+        var back = pack?.SetupBack ?? new Box((W - 300) / 2, 930, 300, 90);
         ops.AddRange(Button(d, back, d.BackLabel, 46));
         var last = (left.Count > 0 ? left : right).LastOrDefault();
         buttons.Add(new MenuButton("back", back, new MenuAction("page", "root")) { Up = last });

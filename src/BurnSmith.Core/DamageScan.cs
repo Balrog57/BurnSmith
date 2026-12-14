@@ -25,7 +25,7 @@ public static class DamageScan
         public readonly List<(long Start, long End, byte Fill)> Runs = [];
         public readonly List<(long Start, long End)> Lost = [];
         public readonly List<(long Start, long End)> NullUnits = [];
-        public long LostPackets, Encrypted, EncryptedAt = -1, Cc, FfBytes, ZeroBytes;
+        public long TimedPadding, LostPackets, Encrypted, EncryptedAt = -1, Cc, FfBytes, ZeroBytes;
         public readonly List<long> CcAt = [];
         public readonly List<long> TimeOff = [];
         public readonly List<double> TimeSec = [];
@@ -41,14 +41,35 @@ public static class DamageScan
     const int S = 2048, Unit = 6144; // an AACS aligned unit: 32 packets of 192 bytes, 3 sectors
 
     /// <summary>
-    /// An aligned unit made only of null packets (PID 0x1FFF): what a ripper puts for a unit it could not read (Judge Dredd's bonus clips). A muxer spreads its null
-    /// packets among the others, so the official disc's clips have no such unit.
+    /// An aligned unit made only of null packets (PID 0x1FFF) can be replacement data or mux padding.
     /// </summary>
     internal static bool NullUnit(ReadOnlySpan<byte> unit)
     {
         for (var q = 0; q < Unit; q += 192)
             if (unit[q + 4] != 0x47 || (unit[q + 5] & 0x1F) != 0x1F || unit[q + 6] != 0xFF) return false;
         return true;
+    }
+
+    // A low-bitrate tsMuxeR menu can have entire aligned units of stuffing. Distinguish
+    // this narrow pattern from repeated replacement packets. ATS wraps at 30 bits.
+    internal static bool TimedPadding(ReadOnlySpan<byte> unit)
+    {
+        if (unit.Length != Unit || !NullUnit(unit)) return false;
+        uint previous = 0, shortest = uint.MaxValue, longest = 0;
+        for (int i = 0; i < Unit; i += 192)
+        {
+            if (unit[i + 5] != 0x1f || unit[i + 7] != 0x10 + ((unit[7] + i / 192) & 15)
+                || unit.Slice(i + 8, 184).ContainsAnyExcept((byte)0xff)) return false;
+            uint ats = BinaryPrimitives.ReadUInt32BigEndian(unit[i..]) & 0x3fffffff;
+            if (i > 0)
+            {
+                uint delta = unchecked(ats - previous) & 0x3fffffff;
+                shortest = Math.Min(shortest, delta);
+                longest = Math.Max(longest, delta);
+            }
+            previous = ats;
+        }
+        return shortest > 0 && longest < 27000000 && longest - shortest <= 1;
     }
 
     /// <summary>The report (one line per file with something to say, the clean ones on one line, a last summary line) and whether damage was found.</summary>
@@ -177,6 +198,7 @@ public static class DamageScan
                 for (int u = 0; u + Unit <= n; u += Unit)
                     if (NullUnit(buf.AsSpan(u, Unit)))
                     {
+                        if (TimedPadding(buf.AsSpan(u, Unit))) { f.TimedPadding++; continue; }
                         var at = pos + u;
                         if (f.NullUnits.Count > 0 && f.NullUnits[^1].End == at) f.NullUnits[^1] = (f.NullUnits[^1].Start, at + Unit);
                         else f.NullUnits.Add((at, at + Unit));
@@ -292,6 +314,8 @@ public static class DamageScan
         if (lostPackets > 0)
             parts.Add($"synchronisation perdue sur {Num(lostPackets)} paquet{(lostPackets > 1 ? "s" : "")} ({lost.Count} zone{(lost.Count > 1 ? "s" : "")}, {Stretch(lost[0].Start, lost[0].End)}{(lost.Count > 1 ? " pour la première" : "")})");
         if (f.Encrypted > 0) parts.Add($"{Num(f.Encrypted)} paquets encore chiffrés ({(Kind(e) == 2 ? "CSS" : "AACS")} non retiré), dès {Where(f.EncryptedAt)}");
+        if (f.TimedPadding > 0)
+            parts.Add($"{Num(f.TimedPadding)} unités de paquets nuls à compteur et horodatage réguliers (bourrage probable)");
         if (f.Cc > 0) parts.Add($"à noter : {Num(f.Cc)} rupture{(f.Cc > 1 ? "s" : "")} de continuité, vers {string.Join(", ", f.CcAt.Select(Where).Distinct().Take(3))}{(f.CcAt.Select(Where).Distinct().Count() > 3 ? " etc." : "")} (souvent d'origine, pas un dommage)");
         if (f.Concealed.Count > 0)
             parts.Add($"image abîmée (le décodeur a dû masquer {f.Concealed.Count} erreur{(f.Concealed.Count > 1 ? "s" : "")}, une platine montre le défaut), vers {string.Join(", ", f.Concealed.Select(Clock).Distinct().Take(5))}{(f.Concealed.Select(Clock).Distinct().Count() > 5 ? " etc." : "")} (ex. « {f.ConcealSample} »)");

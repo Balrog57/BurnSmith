@@ -60,7 +60,12 @@ public sealed record Preflight(string Format, bool AllowConversion, List<TrackDe
             }
             else
             {
-                Add("vidéo", 0, video, "conversion", $"{reason} → {w}×{h} à {fps} i/s.");
+                var detail = s.Hdr is "HDR10+" or "Dolby Vision"
+                    ? !uhd ? " Conversion en SDR."
+                    : Math.Abs(s.Fps - BluRay.Value(fps)) >= 1e-9 ? $" Cadence modifiée, {s.Hdr} retiré."
+                    : s.Hdr == "Dolby Vision" ? " Dolby Vision profil 7 MEL, RPU vérifiées après multiplexage."
+                    : " HDR10+ vérifié après multiplexage." : "";
+                Add("vidéo", 0, video, "conversion", $"{reason} → {w}×{h} à {fps} i/s.{detail}");
             }
             var audio = t.KeptAudio(s);
             foreach (var index in (t.Audio ?? []).Except(audio.Select(a => a.Index)))
@@ -76,7 +81,7 @@ public sealed record Preflight(string Format, bool AllowConversion, List<TrackDe
                     Add("audio", a.Index, source, "copie", mode == "thd" ? "TrueHD conservé, ajout du noyau AC-3." : "Flux compatible.", a.Lang);
                 else Add("audio", a.Index, source, "conversion", (dvd ? "Encodage DVD" :
                     enc.NormalizeAudio || t.Volume != 100 || t.AudioVolumeFilter(a.Index) != "" ? "Traitement du volume" :
-                    "Copie incompatible avec le format ou les réglages") + $" → {mode.ToUpperInvariant()}.", a.Lang);
+                    "Copie incompatible avec le format ou les réglages") + $" → {mode.ToUpperInvariant()} {Languages.ChannelLayout(mode == "ac3" ? Math.Min(6, a.Channels) : a.Channels)}.", a.Lang);
             }
             var kept = t.KeptSubtitles(s);
             foreach (var index in (t.Subtitles ?? []).Except(kept.Select(x => x.Index)))

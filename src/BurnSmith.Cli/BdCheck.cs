@@ -1156,13 +1156,13 @@ static class BdCheck
             var clip = Clip("dvdclip.mkv", "testsrc=s=320x240:r=25:d=2", 48000, ["-pix_fmt", "yuv420p"], Ac3At48);
             File.WriteAllText(F("dvdclip.fr.srt"), "1\n00:00:00,500 --> 00:00:01,500\nBonjour\n");
             if (noDvd) { Console.WriteLine("skip a menu and a subtitle with ffmpeg alone, no room on the drive (--no-dvd)"); return; }
-            var built = Isolated(cli, nothing, 300, "dvd", "--video", clip, "--out", F("plaindvd"), "--sub-file", F("dvdclip.fr.srt"));
+            var built = Isolated(cli, nothing, 300, "dvd", "--allow-conversion", "--video", clip, "--out", F("plaindvd"), "--sub-file", F("dvdclip.fr.srt"));
             Check("a menu and a subtitle, no tool but ffmpeg: the DVD builds", built.Exit == 0 && File.Exists(Path.Combine(F("plaindvd"), "VIDEO_TS", "VIDEO_TS.IFO")), built.Output.Split('\n').TakeLast(4).FirstOrDefault() ?? "");
 
             // far more than any drive holds at the lowest rate; a file this long is a few frames, so only the sums see it
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=1/36000:d=360000000", "-frames:v", "10000", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", F("huge.mkv")]);
-            var full = Isolated(cli, nothing, 30, "dvd", "--video", F("huge.mkv"), "--out", F("hugedvd"), "--no-menu");
-            Check("no room on the drive: refused before anything is encoded", full.Exit != 0 && !full.TimedOut && !full.Output.Contains("encode 1") && !Directory.Exists(F("hugedvd") + "_work"),
+            var full = Isolated(cli, nothing, 30, "dvd", "--allow-conversion", "--video", F("huge.mkv"), "--out", F("hugedvd"), "--no-menu");
+            Check("no room on the drive: refused before anything is encoded", full.Exit != 0 && !full.TimedOut && full.Output.Contains("Pas assez de place") && !full.Output.Contains("encode 1") && !Directory.Exists(F("hugedvd") + "_work"),
                   full.TimedOut ? "still encoding after 30 s" : full.Output.Split('\n').FirstOrDefault() ?? "");
         });
     }

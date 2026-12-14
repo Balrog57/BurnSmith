@@ -670,7 +670,7 @@ public static partial class BluRay
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, long, DateTime), bool> FieldsSeen = new();
 
     /// <summary>A rate as ffmpeg writes it ("24000/1001", "25") as pictures a second.</summary>
-    static double Value(string rate) => rate.Split('/') is [var n, var d] ? double.Parse(n, Inv) / double.Parse(d, Inv) : double.Parse(rate, Inv);
+    internal static double Value(string rate) => rate.Split('/') is [var n, var d] ? double.Parse(n, Inv) / double.Parse(d, Inv) : double.Parse(rate, Inv);
 
     /// <summary>Picture size of the disc: 3840x2160 (4K), 1280x720 (a 720p profile) or 1920x1080.</summary>
     internal static (int W, int H) VideoSize(BluRayJob job) => job.Uhd ? (3840, 2160) : job.Encode?.Hd720 == true ? (1280, 720) : (1920, 1080);
