@@ -26,8 +26,8 @@ public partial class MainWindow : Window
         public string Path { get; } = path;
         public SourceInfo Info { get; } = info;
         public string Name { get; set; } = DiscTitle.Readable(path).Name;
-        public List<int> Audio { get; set; } = info.Audio.Take(1).Select(a => a.Index).ToList();
-        public List<int> Subs { get; set; } = [];
+        public List<int> Audio { get; set; } = info.Audio.Select(a => a.Index).ToList();
+        public List<int> Subs { get; set; } = info.Subtitles.Select(t => t.Index).ToList();
         /// <summary>Subtitle files beside the video (found by name or added by hand): more tracks, numbered after the video's own.</summary>
         public List<ExternalSubtitle> Extra { get; set; } = [];
         // the cut (see DiscTitle): part kept, volume in %, chapter times in the original file (null = the disc's setting, empty = none)
@@ -110,7 +110,7 @@ public partial class MainWindow : Window
     string kind = "bd"; // dvd | bd | uhd
     string volume = "MON_DISQUE";
     int chapterMinutes = 5;
-    EncodeOptions encode = new(FitDisc: true); // "Adapter au disque": the video stays as it is while it fits
+    EncodeOptions encode = new();
     PlaybackOptions playback = new(); // menu, a picked video followed by the next ones, back to the menu after the last (as the studios' series discs)
     bool hdmvMenu; // Blu-ray: the menu as native HDMV navigation instead of the BD-J program (Paramètres avancés)
     string? previewFrame, previewFor;
@@ -454,7 +454,6 @@ public partial class MainWindow : Window
         foreach (var t in titles)
         {
             t.HdrColWidth = hdrWidth;
-            t.Subs = t.Subs.Where(i => t.Tracks.Subtitles.First(x => x.Index == i).Supported).ToList();
             t.Refresh();
         }
         Update();

@@ -7,6 +7,7 @@ if (a.Count == 0 || a[0] is "-h" or "--help" or "help")
         BurnSmith CLI — authoring DVD / Blu-ray / 4K UHD / AVCHD
 
         Fabrication :
+          burnsmith bd|dvd --video <fichier> --preflight [--allow-conversion] (JSON, sans écriture)
           burnsmith bd|dvd --video <fichier> [options vidéo...] --out <dossier> [options disque...]
           burnsmith project <fichier.burnsmith> [--out <dossier>] [--trial [S]] [--max-compat] [--recap] [--shutdown]
           burnsmith volumes <fichier.burnsmith> [--split N1,N2,...] [--out <dossier>] [--build]
@@ -19,6 +20,7 @@ if (a.Count == 0 || a[0] is "-h" or "--help" or "help")
           --chapter-at T,T | --chapters-file FICHIER(.txt|.xml) | --chapter-names "A|B" | --chapter-every MIN | --no-chapters
 
         Options disque (bd / dvd) :
+          --preflight (JSON) | --allow-conversion (par défaut, copie stricte)
           --uhd | --avchd | --profile NOM | --capacity GO | --quality fit|source|N | --reencode | --cpu | --fps R
           --menu-mode bdj|hdmv | --design NOM|FICHIER.json | --title TEXTE | --no-menu | --popup | --loop | --music FICHIER
           --loudnorm | --hdr-nits N | --no-lossless | --no-copy-eac3 | --play-mode 0|1|2 | --auto-start S | --remember-position
@@ -34,6 +36,8 @@ if (a.Count == 0 || a[0] is "-h" or "--help" or "help")
     return 0;
 }
 
+try
+{
 return a[0] switch
 {
     "bd" or "dvd" => CliBuild.RunBuild(a),
@@ -88,3 +92,11 @@ return a[0] switch
 
     _ => CliBuild.Usage(),
 };
+}
+catch (Exception ex) when (a.Contains("--preflight") || ex is InvalidDataException or IOException or ArgumentException)
+{
+    if (a.Contains("--preflight"))
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { canBuild = false, error = ex.Message }));
+    else Console.Error.WriteLine(ex.Message);
+    return 1;
+}

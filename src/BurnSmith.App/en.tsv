@@ -579,7 +579,11 @@ Le 1080p n'a 25 et 29,97 qu'en entrelacé, le 720p n'a que 50 et 59,94 : une aut
 Vitesse de conversion (processeur)	Conversion speed (processor)
 Repli audio en LPCM	LPCM audio fallback
 Garde le son sans perte du fichier au lieu de le refaire en AC-3 : le TrueHD tel quel (avec le cœur AC-3 qu'un disque demande), le FLAC et le PCM en LPCM. Le DTS-HD est toujours copié tel quel. Prend plus de place sur le disque.	Keeps the file's lossless audio instead of re-encoding it as AC-3: TrueHD as it is (with the AC-3 core a disc requires), FLAC and PCM as LPCM. DTS-HD is always copied as it is. Takes more room on the disc.
-« Adapter au disque » garde la vidéo telle quelle tant qu'elle tient sur le support, sinon la refait au débit qui remplit le disque. « Identique à la source » copie la vidéo si elle est déjà en H.264 1080p à 23,976 / 24 / 25 i/s, sinon la refait à qualité constante.	"Fit to disc" keeps the video as it is as long as it fits on the disc, otherwise re-encodes it at the bit rate that fills the disc. "Same as source" copies the video if it is already H.264 1080p at 23.976 / 24 / 25 fps, otherwise re-encodes it at constant quality.
+Précontrôle	Preflight
+Création bloquée. Corrigez les pistes refusées.	Build blocked. Fix the rejected tracks.
+Création bloquée. Pour autoriser les conversions, ouvrez les paramètres avancés.	Build blocked. Open advanced settings to allow conversions.
+Autoriser les conversions indiquées au précontrôle	Allow conversions listed in the preflight report
+« Adapter au disque » garde la vidéo telle quelle tant qu'elle tient sur le support, sinon la refait au débit qui remplit le disque. Par défaut, toute conversion bloque la création avant écriture.	"Fit to disc" keeps video that fits and re-encodes larger video. By default, any required conversion stops the build before writing.
 
 # AdvancedWindow.xaml.cs
 Gris clair	Light gray

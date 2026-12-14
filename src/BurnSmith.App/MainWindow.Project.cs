@@ -46,7 +46,7 @@ public partial class MainWindow
         if ((Output.For(kind).FirstOrDefault(o => o.Name == p.Output)
              ?? Output.For(kind).FirstOrDefault(o => o.Hd720 == (p.Encode?.Hd720 ?? false) && (p.CapacityGB < 0 ? o.Unlimited : Math.Abs(o.Usable - p.CapacityGB) < 0.01))) is { } cap) CapacityBox.SelectedItem = cap;
         (volume, labelEdited) = (p.Label ?? "MON_DISQUE", p.Label != null);
-        (chapterMinutes, encode, playback, subtitleStyle, hdmvMenu) = (p.ChapterMinutes, p.Encode ?? new(FitDisc: true), p.Playback ?? new(), p.Subtitles, p.HdmvMenu);
+        (chapterMinutes, encode, playback, subtitleStyle, hdmvMenu) = (p.ChapterMinutes, p.Encode ?? new(), p.Playback ?? new(), p.Subtitles, p.HdmvMenu);
         if (p.Design != null) { design = p.Design; MenuName.Text = design.Name; }
         foreach (var t in p.Titles ?? [])
             if (probed.TryGetValue(t.Video, out var info)) titles.Add(Entry.From(t, info));
@@ -388,12 +388,6 @@ public partial class MainWindow
                 var info = probed[path] = await Task.Run(() => BluRay.Probe(path));
                 var entry = new Entry(path, info) { Extra = ExternalSubtitle.Near(path), ChapterAt = info.Chapters, ChapterTitles = info.ChapterNames }; // the file's own chapters and their names, when it has some, instead of one every N minutes
                 if (madeNames.TryGetValue(path, out var shown) || discNames.TryGetValue(path, out shown)) entry.Name = shown;
-                // episodes usually share one layout: start from the first video's choice
-                if (titles.FirstOrDefault() is { } first && first.Info.Audio.Count == entry.Info.Audio.Count)
-                {
-                    entry.Audio = first.Audio.ToList();
-                    entry.Subs = first.Subs.Where(i => entry.Tracks.Subtitles.Any(t => t.Index == i && t.Supported)).ToList();
-                }
                 titles.Add(entry);
             }
             catch (Exception ex)

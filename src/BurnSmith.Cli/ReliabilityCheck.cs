@@ -77,7 +77,7 @@ static class ReliabilityCheck
         File.Copy(first, second);
         var menu = new MenuDesign { Title = "Cache : premier montage" };
         var job = new BluRayJob([new DiscTitle(first), new DiscTitle(second)], F("cache-bd"), menu,
-            false, "CACHE", 5, new EncodeOptions(ForceReencode: true, Gpu: false));
+            false, "CACHE", 5, new EncodeOptions(ForceReencode: true, Gpu: false, AllowConversion: true));
         using var cancel = new CancellationTokenSource();
         var cancelled = false;
         try { BluRay.Build(job, line => { if (line.StartsWith("prepare 2:")) cancel.Cancel(); }, cancel.Token); }
@@ -110,11 +110,11 @@ static class ReliabilityCheck
             Part("reprise des encodages", () => ResumeEncoding(ffmpeg));
             var clip = F("long.mkv");
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=24:d=3000", "-f", "lavfi", "-i", "sine=f=440:d=3000", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "ac3", clip]);
-            var encode = new EncodeOptions(true, Preset: "veryslow");
+            var encode = new EncodeOptions(true, Preset: "veryslow", AllowConversion: true);
 
             Part("Blu-ray", () => CancelBuild("bd", (o, l, c) => BluRay.Build(new BluRayJob([new DiscTitle(clip)], o, null, false, "CHECK", 5, encode, 23.3), l, c)));
             if (noDvd) Console.WriteLine("skip Cancel on a real DVD encode (--no-dvd)");
-            else Part("DVD", () => CancelBuild("dvd", (o, l, c) => Dvd.Build(new DvdJob([new DiscTitle(clip)], o), l, c)));
+            else Part("DVD", () => CancelBuild("dvd", (o, l, c) => Dvd.Build(new DvdJob([new DiscTitle(clip)], o, Encode: new(AllowConversion: true)), l, c)));
 
             Part("already cancelled", () =>
             {

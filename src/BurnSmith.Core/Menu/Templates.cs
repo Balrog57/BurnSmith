@@ -22,7 +22,7 @@ public static class Templates
 
     static string SafeName(string name)
     {
-        var clean = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var clean = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim().TrimEnd('.', ' ');
         return clean.Length == 0 ? throw new ArgumentException("template name is empty") : clean;
     }
 
@@ -122,12 +122,15 @@ public static class Templates
     {
         var safe = SafeName(d.Name);
         var folder = Path.Combine(Dir, safe);
+        Directory.CreateDirectory(Dir);
+        // Reserve before localizing media, including between concurrent CLI/editor saves.
+        using var reservation = new FileStream(folder + ".saving", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (Directory.Exists(folder) || File.Exists(folder + ".json") ||
+            Entries().Any(e => e.Name.Equals(d.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new IOException($"Un modèle nommé « {d.Name} » existe déjà. Choisissez un autre nom.");
         Directory.CreateDirectory(folder);
         var localized = LocalizeMedia(d, Path.Combine(folder, "media"));
         File.WriteAllText(Path.Combine(folder, FileName), JsonSerializer.Serialize(localized, Json));
-        // Remove legacy flat file of same stem if present so folder copy is canonical
-        var flat = Path.Combine(Dir, safe + ".json");
-        if (File.Exists(flat)) try { File.Delete(flat); } catch (IOException) { }
         var thumbPath = Path.Combine(folder, ThumbName);
         if (thumbnailJpeg is { Length: > 0 })
         {
@@ -149,6 +152,7 @@ public static class Templates
     {
         var cleanNew = newName.Trim();
         if (cleanNew.Length == 0) throw new ArgumentException("template name is empty");
+        if (oldName.Equals(cleanNew, StringComparison.OrdinalIgnoreCase)) return;
         var entry = Entries().FirstOrDefault(e => e.Name.Equals(oldName, StringComparison.OrdinalIgnoreCase))
             ?? throw new FileNotFoundException($"Modèle introuvable : {oldName}");
         var design = entry.Design.Clone();

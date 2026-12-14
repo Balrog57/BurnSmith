@@ -25,7 +25,7 @@ public sealed record BluRayJob(IReadOnlyList<DiscTitle> Titles, string OutDir, M
 /// </summary>
 public sealed record EncodeOptions(bool ForceReencode = false, int Crf = 17, string Preset = "medium", int DvdKbps = 0,
                                    int BdKbps = 0, bool FitDisc = false, bool Hd720 = false, bool? DvdPal = null, bool DvdWide = true, bool Gpu = true, double? Fps = null,
-                                   bool Lossless = true, bool CopyEac3 = true, bool NormalizeAudio = false, bool CopyTrueHd = true);
+                                   bool Lossless = true, bool CopyEac3 = true, bool NormalizeAudio = false, bool CopyTrueHd = true, bool AllowConversion = false);
 
 /// <summary>
 /// The play mode (Blu-ray menu). <see cref="StartAtFirstTitle"/>: the disc starts on the first title instead of the menu.
@@ -69,7 +69,7 @@ public sealed record SourceInfo(string VideoCodec, int Width, int Height, double
                                 string Stereo = "", // 3D packed in one picture: "sbs" (side by side), "tab" (top and bottom), "" = 2D
                                 IReadOnlyList<double>? Chapters = null, // the file's own chapter starts, in seconds (an mkv's or mp4's); null = it has none
                                 IReadOnlyList<string?>? ChapterNames = null, // their titles, one for one (null = the file names none)
-                                bool Rotated = false, string DolbyVisionProfile = "", bool DolbyVisionHdr10Base = false, bool Interlaced = false) // shown turned (a phone's video): a disc has no such tag, so the picture is made again, turned (ffmpeg does it when decoding)
+                                bool Rotated = false, string DolbyVisionProfile = "", bool DolbyVisionHdr10Base = false, bool Interlaced = false, string FrameRate = "") // shown turned (a phone's video): a disc has no such tag, so the picture is made again, turned (ffmpeg does it when decoding)
 {
     /// <summary>
     /// A full-size 3D picture (each view as large as a 2D one: 3840x1080 side by side) made half-size, the frame-packed 3D a 3D TV reads from a 2D disc:
@@ -164,6 +164,7 @@ public static partial class BluRay
             s.TryGetProperty("sample_rate", out var rate) && int.TryParse(rate.GetString(), out var hz) ? hz : 0, Kbps(s),
             Codec(s) is "truehd" or "mlp" or "flac" or "alac" || Codec(s).StartsWith("pcm_", StringComparison.Ordinal) || s.TryGetProperty("profile", out var kind) && kind.GetString() == "DTS-HD MA",
             s.TryGetProperty("bits_per_raw_sample", out var raw) && int.TryParse(raw.GetString(), out var bits) && bits > 0 ? bits : s.TryGetProperty("bits_per_sample", out var held) && held.TryGetInt32(out var size) ? size : 0,
+            Profile: s.TryGetProperty("profile", out var profile) ? profile.GetString() ?? "" : "",
             DiscEac3: Codec(s) == "eac3" && DiscDolbyDigitalPlus.Probe(file, i))).ToList();
         var subs = Of("subtitle").Select((s, i) => new SubtitleTrack(i, Codec(s), Lang(s), Tag(s, "title"), Flag(s, "forced"))).ToList();
         if (!doc.RootElement.GetProperty("format").TryGetProperty("duration", out var duration)) // a picture has a video stream but no length
@@ -214,7 +215,7 @@ public static partial class BluRay
             Chapters: marks.Any(c => c.At > 0) ? [.. marks.Select(c => c.At)] : null,
             ChapterNames: marks.Any(c => c.At > 0) && marks.Any(c => c.Name.Length > 0) ? [.. marks.Select(c => c.Name.Length > 0 ? c.Name : null)] : null,
             Rotated: v.TryGetProperty("side_data_list", out var turns) && turns.EnumerateArray().Any(d => d.TryGetProperty("rotation", out var deg) && deg.TryGetDouble(out var a) && Math.Abs(a) % 360 != 0),
-            Interlaced: VideoField("field_order") is "tt" or "bb" or "tb" or "bt");
+            FrameRate: string.Join("/", r), Interlaced: VideoField("field_order") is "tt" or "bb" or "tb" or "bt");
     }
 
     static int Pid(string? id) => id is { Length: > 2 } && id.StartsWith("0x") && int.TryParse(id.AsSpan(2), NumberStyles.HexNumber, Inv, out var n) ? n : -1;
@@ -253,7 +254,6 @@ public static partial class BluRay
     {
         if (job.Avchd && !Path.GetFileName(Path.TrimEndingDirectorySeparator(job.OutDir)).Equals("AVCHD", StringComparison.OrdinalIgnoreCase))
         {
-            Directory.CreateDirectory(job.OutDir);
             Build(job with { OutDir = Path.Combine(job.OutDir, "AVCHD") }, log);
             return;
         }
@@ -273,6 +273,8 @@ public static partial class BluRay
         if (introSource != null) RequireSupportedDolbyBase(introSource, intro!.DisplayName);
         if (job.Menu is { Loop: true } menu && menu.LoopFile is { Length: > 0 } backdrop && File.Exists(backdrop))
             RequireSupportedDolbyBase(Probe(backdrop), Path.GetFileName(backdrop));
+        Preflight.FromSources(job.Uhd ? "uhd" : "bd", intro == null ? job.Titles : [.. job.Titles, intro],
+            job.Encode ?? new(), job.CapacityGB, job.Menu, intro == null ? sources : [.. sources, introSource!]).RequireReady();
         // Before wiping the previous disc or running hours of encoding: verify the output drive can hold the output + peak working files.
         CheckRoom(job.OutDir, NeededBytes(job, sources, intro, introSource));
         var stage = job.Uhd && (sources.Any(s => s.Hdr is "Dolby Vision" or "HDR10+") || introSource?.Hdr is "Dolby Vision" or "HDR10+");

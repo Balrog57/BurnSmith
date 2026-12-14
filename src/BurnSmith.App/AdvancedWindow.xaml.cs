@@ -91,6 +91,7 @@ public partial class AdvancedWindow : Window
         GpuBox.IsChecked = encode.Gpu;
         LosslessBox.IsChecked = encode.Lossless;
         CopyEac3Box.IsChecked = encode.CopyEac3;
+        AllowConversionBox.IsChecked = encode.AllowConversion;
         NormalizeAudioBox.IsChecked = encode.NormalizeAudio;
         FpsBox.ItemsSource = Rates.Select(r => r == 0 ? "Comme la source" : r.ToString("0.###")).ToList();
         FpsBox.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, encode.Fps ?? 0));
@@ -152,7 +153,7 @@ public partial class AdvancedWindow : Window
             dvd ? Encode.BdKbps : Passthrough ? 0 : ChosenRate, dvd ? Encode.FitDisc : !Passthrough && QualityBox.SelectedIndex == 0, output.Hd720,
             TvPal.IsChecked == true ? true : TvNtsc.IsChecked == true ? false : null, Narrow.IsChecked != true,
             GpuBox.IsChecked == true, dvd ? Encode.Fps : FpsBox.SelectedIndex > 0 ? Rates[FpsBox.SelectedIndex] : null,
-            LosslessBox.IsChecked == true, CopyEac3Box.IsChecked == true, NormalizeAudioBox.IsChecked == true, Encode.CopyTrueHd);
+            LosslessBox.IsChecked == true, CopyEac3Box.IsChecked == true, NormalizeAudioBox.IsChecked == true, Encode.CopyTrueHd, AllowConversionBox.IsChecked == true);
     }
 
     void OnQuality(object s, RoutedEventArgs e)

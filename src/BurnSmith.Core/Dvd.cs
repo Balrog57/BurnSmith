@@ -64,6 +64,8 @@ public static class Dvd
         var items = sources.Zip(job.Titles, (s, t) => (Src: s, Title: t)).ToList();
         var introSource = intro?.Cut(BluRay.Probe(intro.Video));
         if (introSource != null) items.Add((introSource, intro!)); // it takes room on the disc too
+        Preflight.FromSources("dvd", [.. items.Select(i => i.Title)], job.Encode ?? new(), job.CapacityGB,
+            job.Menu, [.. items.Select(i => i.Src)]).RequireReady();
         var pal = job.Encode?.DvdPal ?? (Math.Abs(sources[0].Fps - 25) < 0.5 || Math.Abs(sources[0].Fps - 50) < 0.5); // chosen, else the disc follows its first video
         var work = job.OutDir + "_work";
         var videoBps = job.Encode is { DvdKbps: > 0 } manual ? Math.Min(Math.Clamp(manual.DvdKbps, 1500, 9000) * 1000, VideoCeiling(items)) : VideoBitrate(items, job.CapacityGB, job.Menu); // by hand, else what fills the disc

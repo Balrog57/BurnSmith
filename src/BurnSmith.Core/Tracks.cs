@@ -5,7 +5,7 @@ namespace BurnSmith.Core;
 /// <summary><see cref="Index"/> counts audio streams of the source file only (ffmpeg's 0:a:N), not all streams. <see cref="SampleRate"/>, <see cref="Kbps"/> (average bit rate): 0 when the file does not say.
 /// <see cref="Lossless"/>: TrueHD, DTS-HD Master Audio, FLAC, PCM... (what "Son sans perte" keeps whole); <see cref="Bits"/>: its sample size, 0 = unknown.
 /// <see cref="File"/>: a sound kept in a file of its own (a dub found apart), its first audio stream; such a track is numbered after the video's own.</summary>
-public sealed record AudioTrack(int Index, string Codec, int Channels, string Lang, string Title, int SampleRate = 48000, int Kbps = 0, bool Lossless = false, int Bits = 0, string? File = null, bool DiscEac3 = false)
+public sealed record AudioTrack(int Index, string Codec, int Channels, string Lang, string Title, int SampleRate = 48000, int Kbps = 0, bool Lossless = false, int Bits = 0, string? File = null, bool DiscEac3 = false, string Profile = "")
 {
     public string Name => $"{Languages.Display(Lang, Title)} {Languages.ChannelLayout(Channels)}".Trim();
 

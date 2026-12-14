@@ -150,6 +150,26 @@ static class PlanChecks
         Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "color=s=320x240:r=24:d=2",
             "-f", "lavfi", "-i", "sine=f=440:r=48000:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "ac3", "-ar", "48000", clip]);
 
+        foreach (var format in new[] { "bd", "dvd", "uhd" })
+        {
+            var protectedDir = Path.Combine(root, "strict-" + format);
+            var markers = new[] { protectedDir, protectedDir + "_work" }.Select(dir =>
+            {
+                Directory.CreateDirectory(dir);
+                var marker = Path.Combine(dir, "keep.txt");
+                File.WriteAllText(marker, "intact");
+                return marker;
+            }).ToArray();
+            var refused = false;
+            try
+            {
+                if (format == "dvd") Dvd.Build(new DvdJob([new DiscTitle(clip)], protectedDir));
+                else BluRay.Build(new BluRayJob([new DiscTitle(clip)], protectedDir, Uhd: format == "uhd"));
+            }
+            catch (InvalidDataException ex) when (ex.Message.Contains("conversion")) { refused = true; }
+            Check($"{format}: conversion blocked before output and work folders", refused && markers.All(f => File.ReadAllText(f) == "intact"));
+        }
+
         var design = new MenuDesign { Title = "Test Nav", Popup = true, PopupShade = 65, PageFadeMs = 150 };
         design.CustomPages.Add(new MenuDesign.CustomMenuPage("custom-extras", "Suppléments"));
         design.Elements.Add(new MenuElement { Kind = "button", Page = "root", Text = "Suppléments", Target = "custom-extras", NavigationId = "u-sub", X = 100, Y = 800, W = 320, H = 70 });
@@ -159,7 +179,7 @@ static class PlanChecks
         var outDir = Path.Combine(root, "bdj_nav");
         var playback = new PlaybackOptions(AutoStartSeconds: 15, RememberPosition: true);
         var job = new BluRayJob([new DiscTitle(clip, "Film", EndAction: "menu")], outDir, design, false, "NAV", 5,
-            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false), 23.3, playback);
+            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false, AllowConversion: true), 23.3, playback);
         BluRay.Build(job);
 
         var (trace, problems) = DiscCheck.Navigation(outDir);
@@ -181,7 +201,7 @@ static class PlanChecks
         var hdmvDir = Path.Combine(root, "hdmv_adv");
         var hdmvDesign = new MenuDesign { Title = "Test HDMV", Loop = true, LoopSeconds = 5, Popup = true, HdrGraphicsNits = 203 };
         var hdmvJob = new BluRayJob([new DiscTitle(clip, "Film HDMV")], hdmvDir, hdmvDesign, false, "HDMV", 5,
-            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false), 23.3, HdmvMenu: true);
+            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false, AllowConversion: true), 23.3, HdmvMenu: true);
         BluRay.Build(hdmvJob);
         var hdmvProblems = DiscCheck.Folder(hdmvDir);
         Check("hdmv: animated background + native pop-up passes DiscCheck.Folder",
@@ -193,7 +213,7 @@ static class PlanChecks
         // Dedicated AVCHD (USB / SD) layout: <out>/AVCHD/BDMV passes DiscCheck.Folder
         var avchdDir = Path.Combine(root, "avchd_out");
         var avchdJob = new BluRayJob([new DiscTitle(clip, "Film AVCHD")], avchdDir, null, false, "AVCHD", 5,
-            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false), 4.2, Avchd: true);
+            new EncodeOptions(ForceReencode: true, Preset: "ultrafast", Gpu: false, AllowConversion: true), 4.2, Avchd: true);
         BluRay.Build(avchdJob);
         var avchdRoot = Path.Combine(avchdDir, "AVCHD");
         var avchdProblems = DiscCheck.Folder(avchdRoot);

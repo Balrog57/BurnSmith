@@ -121,12 +121,12 @@ static class BdCheck
     static string Red(string name, string size, string matrix) => Clip(name, $"color=c=red:s={size}:r=25:d=2", 48000,
         ["-vf", $"format=rgb24,scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p", "-colorspace", matrix == "bt709" ? "bt709" : "smpte170m", .. Fine], Ac3At48);
 
-    static EncodeOptions Small(string preset = "veryfast", bool reencode = false, bool fit = false) => new(reencode, Preset: preset, FitDisc: fit, Hd720: true);
+    static EncodeOptions Small(string preset = "veryfast", bool reencode = false, bool fit = false) => new(reencode, Preset: preset, FitDisc: fit, Hd720: true, AllowConversion: true);
 
     static string Bd(string name, IReadOnlyList<DiscTitle> titles, EncodeOptions? encode = null, MenuDesign? menu = null, double capacity = 23.3, Action<string>? log = null, bool uhd = false, bool hdmv = false)
     {
         var disc = F(name);
-        BluRay.Build(new BluRayJob(titles, disc, menu, uhd, "CHECK", 5, encode ?? Small(), capacity, HdmvMenu: hdmv), log);
+        BluRay.Build(new BluRayJob(titles, disc, menu, uhd, "CHECK", 5, (encode ?? Small()) with { AllowConversion = true }, capacity, HdmvMenu: hdmv), log);
         Check($"{name}: structure", DiscCheck.Folder(disc).Count == 0, string.Join(" ; ", DiscCheck.Folder(disc)));
         return disc;
     }
@@ -266,7 +266,7 @@ static class BdCheck
             var disc = F("dvdaudio");
             Dvd.Build(new DvdJob([new DiscTitle(two, Audio: [0, 1], Subtitles: [0], External: [new ExternalSubtitle(srt, "fra")]),
                 new DiscTitle(original, Bonus: true, TrackLanguage: new Dictionary<string, string> { ["a0"] = "jpn" }),
-                new DiscTitle(two, Audio: [1, 0], Bonus: true)], disc, new MenuDesign(), Encode: new EncodeOptions(DvdPal: true)));
+                new DiscTitle(two, Audio: [1, 0], Bonus: true)], disc, new MenuDesign(), Encode: new EncodeOptions(DvdPal: true, AllowConversion: true)));
             var iso = F("dvdaudio.iso");
             Iso.Build(disc, iso, "DVD_AUDIO", dvd: true);
             string[] Read(int title)
@@ -685,7 +685,7 @@ static class BdCheck
         });
         DvdPart("colours of an HD source on a DVD", () =>
         {
-            Dvd.Build(new DvdJob([new DiscTitle(Red("hd709.mkv", "1280x720", "bt709"))], F("hd709")));
+            Dvd.Build(new DvdJob([new DiscTitle(Red("hd709.mkv", "1280x720", "bt709"))], F("hd709"), Encode: new(AllowConversion: true)));
             var c = Centre(Path.Combine(F("hd709"), "VIDEO_TS", "VTS_01_1.VOB"), "bt601");
             Check("a BT.709 red stays red on a DVD, decoded as BT.601", c.R > 245 && c.G < 12, $"rgb {c}");
         });
@@ -1050,13 +1050,13 @@ static class BdCheck
         {
             var lines = new List<string>();
             var clip = Clip("subclip.mkv", "testsrc=s=320x240:r=25:d=2", 48000, ["-pix_fmt", "yuv420p"], Ac3At48);
-            Dvd.Build(new DvdJob([new DiscTitle(clip, Subtitles: [0], External: [new ExternalSubtitle(F("damaged.sup"), "fre")])], F("subdvd")), l => { lock (lines) lines.Add(l); });
+            Dvd.Build(new DvdJob([new DiscTitle(clip, Subtitles: [0], External: [new ExternalSubtitle(F("damaged.sup"), "fre")])], F("subdvd"), Encode: new(AllowConversion: true)), l => { lock (lines) lines.Add(l); });
             Check("a DVD with that .sup builds, and keeps its subtitles", DiscCheck.Folder(F("subdvd")).Count == 0 && lines.Any(l => l.Contains("subtitles: render + mux")) && !lines.Any(l => l.Contains("subtitles dropped")), string.Join(" ; ", DiscCheck.Folder(F("subdvd"))));
         });
         DvdPart("a film on a DVD", () =>
         {
             var clip = Clip("filmdvd.mkv", "testsrc=s=320x240:r=24000/1001:d=2", 48000, ["-pix_fmt", "yuv420p"], Ac3At48);
-            Dvd.Build(new DvdJob([new DiscTitle(clip)], F("filmdvd")));
+            Dvd.Build(new DvdJob([new DiscTitle(clip)], F("filmdvd"), Encode: new(AllowConversion: true)));
             var shown = Tools.Run(ffprobe, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=field_order,r_frame_rate", "-of", "csv=p=0", Path.Combine(F("filmdvd"), "VIDEO_TS", "VTS_01_1.VOB")]).Trim();
             Check("a 24 fps film becomes 3:2 pulldown at 29.97, top field first", shown.StartsWith("tt,30000/1001"), shown);
 
@@ -1092,7 +1092,7 @@ static class BdCheck
         var builds = new (string Name, Action<DiscTitle, string> Build)[]
         {
             ("Blu-ray", (t, o) => BluRay.Build(new BluRayJob([t], o, null, false, "CHECK", 5, Small("ultrafast"), 23.3))),
-            ("DVD", (t, o) => Dvd.Build(new DvdJob([t], o))),
+            ("DVD", (t, o) => Dvd.Build(new DvdJob([t], o, Encode: new(AllowConversion: true)))),
         };
         foreach (var (name, build) in builds)
         {

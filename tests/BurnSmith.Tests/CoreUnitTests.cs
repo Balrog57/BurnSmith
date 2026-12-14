@@ -12,6 +12,27 @@ namespace BurnSmith.Tests;
 public sealed class CoreUnitTests
 {
     [Fact]
+    public void StrictSourceChecksEachTrackAndExactRate()
+    {
+        var title = new DiscTitle("sample.mkv", Audio: [0, 1], Subtitles: [0]);
+        var source = new SourceInfo("h264", 1920, 1080, 24000d / 1001, "ac3", 2, 1,
+            [new(0, "ac3", 2, "fra", ""), new(1, "aac", 2, "eng", "")],
+            [new(0, "hdmv_pgs_subtitle", "fra", "", false)], PixFmt: "yuv420p", Level: 41);
+        Preflight Plan(SourceInfo s, bool allow = false) =>
+            Preflight.Check("bd", [title], new(AllowConversion: allow), 0, null, _ => s);
+        var plan = Plan(source);
+        Assert.False(plan.CanBuild);
+        Assert.Equal(new[] { "copie", "copie", "conversion", "copie" }, plan.Tracks.Select(t => t.Action));
+        Assert.True(Plan(source, true).CanBuild);
+        Assert.Equal("conversion", Plan(source with { Fps = 23.976 }).Tracks[0].Action);
+        Assert.Equal("conversion", Plan(source with { Width = 960, Height = 540, Fps = 50 }).Tracks[0].Action);
+        Assert.False(Plan(source with { Audio = [] }, true).CanBuild);
+    }
+
+    [Fact]
+    public void VerifyReadsThroughLastBdReSector() => Assert.True(Imapi.CheckVerifyReads());
+
+    [Fact]
     public void Project_ShouldSuggestSplit_OnlyAbove30PercentWithMultipleVideos()
     {
         var ep = new SourceInfo("h264", 1920, 1080, 24, "ac3", 2, 3600, [new(0, "ac3", 2, "fre", "")], []);
@@ -734,6 +755,12 @@ public sealed class CoreUnitTests
             d.BackgroundImage = tmpImg;
             Templates.Save(d);
             var folder = Path.Combine(Templates.Dir, uniq);
+            var original = File.ReadAllBytes(Path.Combine(folder, Templates.FileName));
+            var other = BuiltInTemplates.Blank(uniq);
+            other.Name = uniq.ToUpperInvariant();
+            other.Title = "Autre titre";
+            Assert.Throws<IOException>(() => Templates.Save(other));
+            Assert.Equal(original, File.ReadAllBytes(Path.Combine(folder, Templates.FileName)));
             Assert.True(File.Exists(Path.Combine(folder, Templates.FileName)));
             Assert.True(File.Exists(Path.Combine(folder, Templates.ThumbName)));
             Assert.True(Directory.EnumerateFiles(Path.Combine(folder, "media")).Any());

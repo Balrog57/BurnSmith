@@ -63,7 +63,7 @@ internal static class CliBuild
     static int BuildProject(List<string> a, string file)
     {
         var p = Project.Load(file) is var saved && a.Contains("--max-compat") ? saved with { MaxCompat = true } : saved;
-        var found = p.Build(Opt(a, "--out") is { } folder ? Path.GetFullPath(folder) : null, a.Contains("--trial") ? Trial(a) : p.Trial, Console.WriteLine);
+        var found = (p with { Encode = Options(p, a) }).Build(Opt(a, "--out") is { } folder ? Path.GetFullPath(folder) : null, a.Contains("--trial") ? Trial(a) : p.Trial, Console.WriteLine);
         Console.WriteLine(found.Count == 0 ? "disc checked: no problem" : "disc check: " + string.Join(" ; ", found));
         return found.Count == 0 ? 0 : 1;
     }
@@ -71,6 +71,12 @@ internal static class CliBuild
     public static int RunProject(List<string> a)
     {
         if (a.Count < 2) return Usage();
+        if (a.Contains("--preflight"))
+        {
+            var p = Project.Load(a[1]);
+            return PrintPlan((p with { MaxCompat = p.MaxCompat || a.Contains("--max-compat"),
+                Encode = Options(p, a) }).Plan(a.Contains("--trial") ? Trial(a) : p.Trial));
+        }
         if (a.Contains("--recap"))
         {
             var recapped = Project.Load(a[1]);
@@ -161,15 +167,20 @@ internal static class CliBuild
         return Finished(a, failed.Count == 0 && files.Count > 0 ? 0 : 1);
     }
 
+    static EncodeOptions Options(Project p, List<string> args) =>
+        args.Contains("--allow-conversion") ? (p.Encode ?? new()) with { AllowConversion = true } : p.Encode ?? new();
+
+    static int PrintPlan(Preflight plan)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(plan, JsonSerializerOptions.Web));
+        return plan.CanBuild ? 0 : 1;
+    }
+
     public static int RunBuild(List<string> a)
     {
-        if (a.Count > 0 && a[0] == "bd" && Opt(a, "--quality") == "source" && a.Contains("--no-copy-eac3"))
-        {
-            Console.Error.WriteLine("--quality source : retirez --no-copy-eac3 pour conserver le Dolby Digital Plus.");
-            return 2;
-        }
+        var inspect = a.Contains("--preflight");
         var videos = a.Select((v, i) => (v, i)).Where(x => x.v == "--video" && x.i + 1 < a.Count).Select(x => BluRay.MainClip(Path.GetFullPath(a[x.i + 1]))).ToList();
-        if (a.Count == 0 || a[0] is not ("bd" or "dvd") || videos.Count == 0 || (Opt(a, "--out") ?? Opt(a, "--save-project")) is not { } outDir)
+        if (a.Count == 0 || a[0] is not ("bd" or "dvd") || videos.Count == 0 || (Opt(a, "--out") ?? Opt(a, "--save-project") ?? (inspect ? "." : null)) is not { } outDir)
             return Usage();
 
         List<string> MainVideos()
@@ -183,7 +194,7 @@ internal static class CliBuild
                 ? JsonSerializer.Deserialize<MenuDesign>(File.ReadAllText(saved)) ?? throw new InvalidOperationException($"not a template: {saved}")
             : (TemplateCatalog.Find(Opt(a, "--design")) ?? (Opt(a, "--design") is { } unknown ? throw new InvalidOperationException($"unknown template: {unknown}") : TemplateCatalog.DefaultFor(MainVideos()))).Clone();
 
-        if (design != null && Opt(a, "--design") == null) Console.WriteLine($"menu template: {design.Name} (none given: the last one chosen in the app, else one that suits the videos)");
+        if (!inspect && design != null && Opt(a, "--design") == null) Console.WriteLine($"menu template: {design.Name} (none given: the last one chosen in the app, else one that suits the videos)");
         if (design != null && Opt(a, "--menu-aspect") is { } shape)
             design = shape is "4:3" or "16:9" ? TemplateCatalog.Shaped(design, shape == "4:3") is var twin && twin != design ? twin.Clone() : design
                 : throw new ArgumentException($"--menu-aspect: 4:3 or 16:9 expected, not '{shape}'");
@@ -245,7 +256,8 @@ internal static class CliBuild
                 chapterAt = [.. loaded.Select(c => c.Time)];
                 chapterNames = loaded.Any(c => c.Name != null) ? [.. loaded.Select(c => c.Name)] : null;
             }
-            if (chapterAt == null && chapterMinutes == null && Opt(a, "--chapters") == null) (chapterAt, chapterNames) = (BluRay.Probe(v).Chapters, BluRay.Probe(v).ChapterNames);
+            var source = BluRay.Probe(v);
+            if (chapterAt == null && chapterMinutes == null && Opt(a, "--chapters") == null) (chapterAt, chapterNames) = (source.Chapters, source.ChapterNames);
             if (Own("--chapter-names") is { } named)
                 chapterNames = chapterAt is { Count: > 0 } ? [.. named.Split('|').Select(n => n.Trim().Length > 0 ? n.Trim() : null)]
                     : throw new ArgumentException("--chapter-names names the chapters of --chapter-at, or those the file holds: this video has neither");
@@ -259,9 +271,11 @@ internal static class CliBuild
                     ? track : throw new ArgumentException($"--sub-delay: a subtitle number and seconds are expected (0=1.5), not '{pair}'")] = late;
             var files = own.Select((x, i) => (x, i)).Where(x => x.x == "--sub-file" && x.i + 1 < own.Count).SelectMany(x => ExternalSubtitle.ParseAll(own[x.i + 1])).ToList();
             List<int>? subs = Own("--sub") is "none" ? [] : Own("--sub") is { } ownSubs ? [.. ownSubs.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)] : Opt(a, "--sub") is "none" ? null : Numbers(a, "--sub");
-            if (subs != null || files.Count > 0) subs = SubsToKeep(subs, BluRay.Probe(v).Subtitles.Count, files.Count, Path.GetFileName(v), Console.Error.WriteLine);
+            subs ??= Opt(a, "--sub") == "none" ? [] : [.. source.Subtitles.Select(s => s.Index)];
+            subs = [.. subs.Union(Enumerable.Range(source.Subtitles.Count, files.Count))];
             int? defaultAudio = int.TryParse(Own("--default-audio"), out var da) ? da : null, defaultSub = int.TryParse(Own("--default-sub"), out var ds) ? ds : null;
             List<int>? audioKept = Own("--audio") is { } ownAudio ? [.. ownAudio.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)] : Numbers(a, "--audio");
+            audioKept ??= [.. source.Audio.Select(t => t.Index)];
             var audioFiles = own.Select((x, i) => (x, i)).Where(x => x.x == "--audio-file" && x.i + 1 < own.Count).Select(x =>
             {
                 var spec = own[x.i + 1];
@@ -274,15 +288,14 @@ internal static class CliBuild
             }).ToList();
             if (audioFiles.Count > 0)
             {
-                var videoAudio = BluRay.Probe(v).Audio;
-                audioKept = [.. (audioKept ?? [.. videoAudio.Take(1).Select(t => t.Index)]).Union(audioFiles.Select((_, k) => videoAudio.Count + k))];
+                audioKept = [.. audioKept.Union(audioFiles.Select((_, k) => source.Audio.Count + k))];
             }
             Dictionary<int, double>? audioVolume = null;
             foreach (var pair in Own("--audio-volume")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [])
                 (audioVolume ??= [])[pair.Split('=') is [var n, var s] && int.TryParse(n, out var track) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && Math.Abs(db) <= 30
                     ? track : throw new ArgumentException($"--audio-volume: an audio track number and dB from -30 to 30 are expected (0=-3), not '{pair}'")] = db;
-            if (defaultAudio is { } wanted && !(audioKept ?? [0]).Contains(wanted)) throw new ArgumentException($"--default-audio {wanted} is not one of the audio tracks kept (--audio)");
-            if (defaultSub is { } wantedSub && !(subs ?? []).Contains(wantedSub)) throw new ArgumentException($"--default-sub {wantedSub} is not one of the subtitles kept (--sub / --sub-file)");
+            if (defaultAudio is { } wanted && !audioKept.Contains(wanted)) throw new ArgumentException($"--default-audio {wanted} is not one of the audio tracks kept (--audio)");
+            if (defaultSub is { } wantedSub && !subs.Contains(wantedSub)) throw new ArgumentException($"--default-sub {wantedSub} is not one of the subtitles kept (--sub / --sub-file)");
             Dictionary<string, string>? trackLanguage = null;
             foreach (var pair in Own("--track-lang")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [])
             {
@@ -300,13 +313,14 @@ internal static class CliBuild
         }).ToList();
 
         var profile = BdProfile.Find(Opt(a, "--profile") ?? "BD25");
-        var quality = Opt(a, "--quality") ?? "fit";
+        var quality = Opt(a, "--quality") ?? "source";
         if (quality is not ("fit" or "source") && !int.TryParse(quality, out _)) throw new ArgumentException($"--quality: source, fit or a number is expected, not '{quality}'");
         var rate = int.TryParse(quality, out var q) ? (q < 1000 ? q * 1000 : q) : 0;
         var encode = new EncodeOptions(a.Contains("--reencode"), int.TryParse(Opt(a, "--crf"), out var crf) ? crf : 17, Opt(a, "--preset") ?? "medium", int.TryParse(Opt(a, "--dvd-kbps"), out var kbps) ? kbps : 0,
                                        rate, quality == "fit", profile.Hd720, Gpu: !a.Contains("--cpu"),
                                        Fps: double.TryParse(Opt(a, "--fps"), NumberStyles.Float, CultureInfo.InvariantCulture, out var fps) ? fps : null,
-                                       Lossless: !a.Contains("--no-lossless"), CopyEac3: !a.Contains("--no-copy-eac3"), NormalizeAudio: a.Contains("--loudnorm"));
+                                       Lossless: !a.Contains("--no-lossless"), CopyEac3: !a.Contains("--no-copy-eac3"), NormalizeAudio: a.Contains("--loudnorm"),
+                                       AllowConversion: Opt(a, "--quality") != "source" && (a.Contains("--allow-conversion") || a.Contains("--reencode") || quality != "source"));
         var capacity = double.TryParse(Opt(a, "--capacity"), NumberStyles.Float, CultureInfo.InvariantCulture, out var gb) ? gb : profile.UsableGb;
         var playback = int.TryParse(Opt(a, "--play-mode"), out var mode) ? PlaybackOptions.FromMode(mode, !a.Contains("--no-rewind")) : a.Contains("--no-rewind") ? new PlaybackOptions(Rewind: false) : null;
         if (int.TryParse(Opt(a, "--auto-start"), out var autoStart))
@@ -317,7 +331,7 @@ internal static class CliBuild
         var subtitleLook = Opt(a, "--sub-font") == null && Opt(a, "--sub-size") == null && Opt(a, "--sub-color") == null && Opt(a, "--sub-position") == null && Opt(a, "--hdr-nits") == null ? null
             : new SubtitleStyle(Opt(a, "--sub-font"), int.TryParse(Opt(a, "--sub-size"), out var subSize) ? subSize : 100, Opt(a, "--sub-color")?.TrimStart('#') ?? "FFFFFF", int.TryParse(Opt(a, "--sub-position"), out var subPosition) ? subPosition : 0, hdrNits);
 
-        if (a.Contains("--preview"))
+        if (!inspect && a.Contains("--preview"))
         {
             BluRay.PreviewMenu(new BluRayJob(titles, Path.GetFullPath(outDir), design, a.Contains("--uhd"), Opt(a, "--label") ?? "BURNSMITH", chapters, encode, capacity, playback), Path.GetFullPath(outDir), Console.WriteLine, a.Contains("--safe-area"));
             return 0;
@@ -325,6 +339,12 @@ internal static class CliBuild
         var dvdDisc = a[0] == "dvd";
         if (dvdDisc) (encode, capacity) = (encode with { DvdPal = a.Contains("--pal") ? true : a.Contains("--ntsc") ? false : null, DvdWide = !a.Contains("--4x3") }, Opt(a, "--capacity") != null ? capacity : 4.2);
         var discKind = dvdDisc ? "dvd" : a.Contains("--uhd") ? "uhd" : "bd";
+        if (inspect)
+        {
+            var list = Project.OnDisc(titles, chapters, Trial(a), BluRay.Probe);
+            if (a.Contains("--max-compat")) (list, encode, _) = Project.Compatible(list, encode, BluRay.Probe);
+            return PrintPlan(Preflight.Check(discKind, list, encode, capacity, design));
+        }
         if (a.Contains("--recap"))
         {
             var recapTitles = Project.OnDisc(titles, chapters, Trial(a), BluRay.Probe);

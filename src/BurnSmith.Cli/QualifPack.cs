@@ -48,7 +48,7 @@ static class QualifPack
             var dirHdmv = Path.Combine(work, "01_hdmv");
             var hdmvDesign = new MenuDesign { Title = "Qualif HDMV", Loop = true, LoopSeconds = 6, Popup = true };
             BluRay.Build(new BluRayJob([title1080], dirHdmv, hdmvDesign, false, "QUALIF_HDMV", 5,
-                new EncodeOptions(Preset: "veryfast", Gpu: false), 23.3, HdmvMenu: true), Console.WriteLine);
+                new EncodeOptions(AllowConversion: true, Preset: "veryfast", Gpu: false), 23.3, HdmvMenu: true), Console.WriteLine);
             AssertClean("01_BD_HDMV_Anim_Popup", DiscCheck.Folder(dirHdmv));
             Iso.Build(dirHdmv, Path.Combine(outDir, "01_BD_HDMV_Anim_Popup.iso"), "QUALIF_HDMV", false, Console.WriteLine);
 
@@ -57,7 +57,7 @@ static class QualifPack
             var dirBdj = Path.Combine(work, "02_bdj");
             var bdjDesign = new MenuDesign { Title = "Qualif BD-J", Loop = true, LoopSeconds = 6, Popup = true, PageFadeMs = 200 };
             BluRay.Build(new BluRayJob([title1080], dirBdj, bdjDesign, false, "QUALIF_BDJ", 5,
-                new EncodeOptions(Preset: "veryfast", Gpu: false, NormalizeAudio: true), 23.3,
+                new EncodeOptions(AllowConversion: true, Preset: "veryfast", Gpu: false, NormalizeAudio: true), 23.3,
                 new PlaybackOptions(AutoStartSeconds: 15, RememberPosition: true)), Console.WriteLine);
             AssertClean("02_BD_BDJ_Fade_Resume", DiscCheck.Folder(dirBdj));
             Iso.Build(dirBdj, Path.Combine(outDir, "02_BD_BDJ_Fade_Resume.iso"), "QUALIF_BDJ", false, Console.WriteLine);
@@ -80,7 +80,7 @@ static class QualifPack
             var dirUhd = Path.Combine(work, "03_uhd");
             var uhdDesign = new MenuDesign { Title = "Qualif UHD 203 nits", Popup = true, HdrGraphicsNits = 203 };
             BluRay.Build(new BluRayJob([titleUhd], dirUhd, uhdDesign, true, "QUALIF_UHD", 5,
-                new EncodeOptions(Preset: "ultrafast", Gpu: false), 23.3, Subtitles: new SubtitleStyle(HdrNits: 203)), Console.WriteLine);
+                new EncodeOptions(AllowConversion: true, Preset: "ultrafast", Gpu: false), 23.3, Subtitles: new SubtitleStyle(HdrNits: 203)), Console.WriteLine);
             AssertClean("03_UHD_HDR10_203nits", DiscCheck.Folder(dirUhd));
             Iso.Build(dirUhd, Path.Combine(outDir, "03_UHD_HDR10_203nits.iso"), "QUALIF_UHD", false, Console.WriteLine);
 
@@ -88,7 +88,7 @@ static class QualifPack
             Console.WriteLine("5/5 · Fabrication de 04_AVCHD_USB/AVCHD…");
             var dirAvchd = Path.Combine(outDir, "04_AVCHD_USB");
             BluRay.Build(new BluRayJob([title1080], dirAvchd, null, false, "QUALIF_AVCHD", 5,
-                new EncodeOptions(Preset: "veryfast", Gpu: false), 4.2, Avchd: true), Console.WriteLine);
+                new EncodeOptions(AllowConversion: true, Preset: "veryfast", Gpu: false), 4.2, Avchd: true), Console.WriteLine);
             AssertClean("04_AVCHD_USB", DiscCheck.Folder(dirAvchd));
 
             File.WriteAllText(Path.Combine(outDir, "CHECKLIST-PLATINE.md"),

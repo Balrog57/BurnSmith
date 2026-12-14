@@ -394,9 +394,9 @@ static class EditCheck
                 return (U16(titleTable), Convert.ToHexString(d.AsSpan(last, 8)));
             }
             var titles2 = new[] { new DiscTitle(Path.Combine(introDir, "film.mkv")), new DiscTitle(Path.Combine(introDir, "intro.mkv"), Intro: true) };
-            Dvd.Build(new DvdJob(titles2, Path.Combine(introDir, "plain"), null));
+            Dvd.Build(new DvdJob(titles2, Path.Combine(introDir, "plain"), null, Encode: new(AllowConversion: true)));
             var noMenu = FirstPlay(Path.Combine(introDir, "plain"));
-            Dvd.Build(new DvdJob(titles2, Path.Combine(introDir, "menu"), TemplateCatalog.Default().Clone()));
+            Dvd.Build(new DvdJob(titles2, Path.Combine(introDir, "menu"), TemplateCatalog.Default().Clone(), Encode: new(AllowConversion: true)));
             var withMenu = FirstPlay(Path.Combine(introDir, "menu"));
             Check("a DVD's start video is the title after the film, which the first-play command jumps to (title 2 of 2), with a menu or without; the discs pass the structure check",
                   noMenu == (2, "3002000000020000") && withMenu == (2, "3002000000020000")
@@ -408,7 +408,7 @@ static class EditCheck
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-f", "lavfi", "-i", "sine=f=440:d=2", "-f", "lavfi", "-i", "sine=f=880:d=2", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "ac3", palFilm]);
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "smptebars=s=320x240:r=30000/1001:d=2", "-f", "lavfi", "-i", "sine=f=220:d=2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "ac3", ntscIntro]);
             File.WriteAllText(srt, "1\n00:00:00,500 --> 00:00:01,500\nBonjour\n");
-            Dvd.Build(new DvdJob([new DiscTitle(palFilm, Audio: [0, 1], Subtitles: [0], External: [new ExternalSubtitle(srt, "fre")], DefaultSubtitle: 0), new DiscTitle(ntscIntro, Intro: true)], mixedDisc, new MenuDesign(), Playback: new PlaybackOptions(PlayAll: false)));
+            Dvd.Build(new DvdJob([new DiscTitle(palFilm, Audio: [0, 1], Subtitles: [0], External: [new ExternalSubtitle(srt, "fre")], DefaultSubtitle: 0), new DiscTitle(ntscIntro, Intro: true)], mixedDisc, new MenuDesign(), Playback: new PlaybackOptions(PlayAll: false), Encode: new(AllowConversion: true)));
             var vmg = File.ReadAllBytes(Path.Combine(mixedDisc, "VIDEO_TS", "VIDEO_TS.IFO"));
             var vts = File.ReadAllBytes(Path.Combine(mixedDisc, "VIDEO_TS", "VTS_01_0.IFO"));
             static int U16(byte[] d, int o) => System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(o));

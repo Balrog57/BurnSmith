@@ -418,6 +418,43 @@ public partial class MainWindow
         }
     }
 
+    bool ConfirmPreflight(Preflight plan, List<string> recap)
+    {
+        var dialog = new Window
+        {
+            Owner = this, Title = "BurnSmith · " + Loc.T("Précontrôle"), Width = 790, Height = 480,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background, Foreground = Foreground
+        };
+        var panel = new DockPanel { Margin = new Thickness(18) };
+        dialog.Content = panel;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        panel.Children.Add(buttons);
+        buttons.Children.Add(new Button { Content = Loc.T(plan.CanBuild ? "Annuler" : "Fermer"), IsCancel = true });
+        if (plan.CanBuild)
+        {
+            var start = new Button { Content = Loc.T("Démarrer"), Margin = new Thickness(10, 0, 0, 0) };
+            start.Click += (_, _) => dialog.DialogResult = true;
+            buttons.Children.Add(start);
+        }
+        else
+        {
+            recap.Clear();
+            recap.Add(Loc.T(plan.Tracks.Any(t => t.Action == "refus")
+                ? "Création bloquée. Corrigez les pistes refusées."
+                : "Création bloquée. Pour autoriser les conversions, ouvrez les paramètres avancés."));
+        }
+        recap.Add("");
+        recap.AddRange(plan.Tracks.Select(t => t.ToString()));
+        panel.Children.Add(new TextBox
+        {
+            Text = string.Join(Environment.NewLine, recap.Select(Loc.T)), IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(0, 0, 0, 12), VerticalContentAlignment = VerticalAlignment.Top
+        });
+        return dialog.ShowDialog() == true && plan.CanBuild;
+    }
+
     async void OnStart(object s, RoutedEventArgs e)
     {
         if (busy || CapacityBox.SelectedItem is not Output cap) return;
@@ -454,6 +491,16 @@ public partial class MainWindow
         var dvd = kind == "dvd";
         var withIso = IsoCheck.IsChecked == true;
         // « À savoir avant de démarrer »: what the build is about to do, from the build's own decisions (Core.Recap); it heads the log, so « Copier le rapport » carries it
+        Preflight plan;
+        try
+        {
+            plan = Preflight.Check(kind, discTitles, enc, cap.Usable, menu, path => infos[path]);
+        }
+        catch (Exception ex)
+        {
+            Warn(ex.Message);
+            return;
+        }
         List<string> recap;
         try
         {
@@ -461,8 +508,7 @@ public partial class MainWindow
                         : Recap.For(new BluRayJob(discTitles, outDir, menu, uhd, "X", minutes, enc, cap.Usable, play, look, hdmv, cap.Avchd), path => infos[path]);
         }
         catch (Exception) { recap = []; } // only advice: the build itself says what is wrong
-        if (recap.Count > 0 && MessageBox.Show(this, Loc.T("À savoir avant de démarrer :") + "\n\n" + string.Join("\n", recap.Select(Loc.T)), "BurnSmith",
-                MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+        if (!ConfirmPreflight(plan, recap)) return;
         Log.Clear();
         PlayDiscButton.Visibility = Visibility.Collapsed; // the disc it opened may be the one this build replaces
         NavigationButton.Visibility = Visibility.Collapsed;

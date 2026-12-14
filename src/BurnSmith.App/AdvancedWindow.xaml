@@ -37,6 +37,7 @@
         <TextBlock x:Name="TreatNote" TextWrapping="Wrap" Opacity="0.65" Margin="0,12,0,0"
                    Text="REMARQUE : Passthrough copie la vidéo telle quelle (sources HEVC 2160p, HDR10, HDR10+ et Dolby Vision profil 7 gardés). Conversion la refait en HEVC 10 bits 2160p en conservant HDR10, HDR10+ et Dolby Vision (profil 7 MEL)."/>
 
+        <CheckBox x:Name="AllowConversionBox" Content="Autoriser les conversions indiquées au précontrôle" Margin="0,10,0,0"/>
         <!-- DVD only: the TV standard and the picture shape of the titles -->
         <StackPanel x:Name="DvdPanel">
           <Grid Margin="0,22,0,4">
@@ -147,7 +148,7 @@
           <CheckBox x:Name="NormalizeAudioBox" Content="Normaliser le volume audio (Loudness EBU R128)" Margin="0,8,0,0" Click="OnRefresh"
                     ToolTip="Applique le filtre loudnorm (-16 LUFS) lors de la conversion audio pour équilibrer le volume entre vidéos."/>
           <TextBlock TextWrapping="Wrap" Opacity="0.65" Margin="0,12,0,0"
-                     Text="« Adapter au disque » garde la vidéo telle quelle tant qu'elle tient sur le support, sinon la refait au débit qui remplit le disque. « Identique à la source » copie la vidéo si elle est déjà en H.264 1080p à 23,976 / 24 / 25 i/s, sinon la refait à qualité constante."/>
+                     Text="« Adapter au disque » garde la vidéo telle quelle tant qu'elle tient sur le support, sinon la refait au débit qui remplit le disque. Par défaut, toute conversion bloque la création avant écriture."/>
         </StackPanel>
         <DockPanel Margin="0,16,0,0">
           <Button x:Name="ClearCacheButton" DockPanel.Dock="Right" Content="Vider le cache" Click="OnClearCache" Margin="12,0,0,0"

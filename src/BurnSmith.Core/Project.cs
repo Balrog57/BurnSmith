@@ -119,7 +119,7 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
     public double EstimateUnfittedGB(IReadOnlyList<(DiscTitle Title, SourceInfo Src)> items, MenuDesign? menu = null)
     {
         if (items.Count == 0) return 0;
-        var enc = Encode ?? new EncodeOptions(FitDisc: true);
+        var enc = Encode ?? new EncodeOptions();
         if (Kind == "dvd") return Dvd.EstimateGB(items.Select(t => (t.Src, t.Title)).ToList(), 0, enc.DvdKbps) * 1.05
             + (menu != null ? 0.2 : 0);
         return BluRay.EstimateGB(new BluRayJob(items.Select(t => t.Title).ToList(), "", menu,
@@ -198,14 +198,25 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
         return result;
     }
 
+    public Preflight Plan(int trial)
+    {
+        if (MaxCompat)
+        {
+            var (titles, enc, hdmv) = Compatible(Titles ?? [], Encode ?? new(), BluRay.Probe);
+            return (this with { MaxCompat = false, Titles = titles, Encode = enc, HdmvMenu = hdmv }).Plan(trial);
+        }
+        var (usable, list, menu) = Disc(trial);
+        return Preflight.Check(Kind, list, Encode ?? new(), usable, menu);
+    }
+
     /// <summary>« À savoir avant de démarrer » for this project (see Core.Recap): what <see cref="Build"/> would do, nothing built. `burnsmith project FILE --recap`.</summary>
     public List<string> Recap(int trial)
     {
-        if (MaxCompat && Compatible(Titles ?? [], Encode ?? new(FitDisc: true), BluRay.Probe) is var (compatible, encode, hdmv))
+        if (MaxCompat && Compatible(Titles ?? [], Encode ?? new(), BluRay.Probe) is var (compatible, encode, hdmv))
             return (this with { MaxCompat = false, Titles = compatible, Encode = encode, HdmvMenu = hdmv }).Recap(trial);
         var (usable, list, menu) = Disc(trial);
-        return Kind == "dvd" ? Core.Recap.For(new DvdJob(list, "", menu, ChapterMinutes, usable, Encode ?? new(FitDisc: true), Playback, Subtitles))
-            : Core.Recap.For(new BluRayJob(list, "", menu, Kind == "uhd", "X", ChapterMinutes, Encode ?? new(FitDisc: true), usable, Playback, Subtitles, HdmvMenu));
+        return Kind == "dvd" ? Core.Recap.For(new DvdJob(list, "", menu, ChapterMinutes, usable, Encode ?? new(), Playback, Subtitles))
+            : Core.Recap.For(new BluRayJob(list, "", menu, Kind == "uhd", "X", ChapterMinutes, Encode ?? new(), usable, Playback, Subtitles, HdmvMenu));
     }
 
     // not "<folder>.iso": that name could belong to the user's own file
@@ -218,7 +229,7 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
     /// </summary>
     public List<string> Build(string? folder, int trial, Action<string> log, CancellationToken cancel = default, IProgress<double>? progress = null)
     {
-        if (MaxCompat && Compatible(Titles ?? [], Encode ?? new(FitDisc: true), BluRay.Probe) is var (compatible, encode, hdmv))
+        if (MaxCompat && Compatible(Titles ?? [], Encode ?? new(), BluRay.Probe) is var (compatible, encode, hdmv))
             return (this with { MaxCompat = false, Titles = compatible, Encode = encode, HdmvMenu = hdmv }).Build(folder, trial, log, cancel, progress);
         var dir = Path.GetFullPath(folder ?? (Out is { Length: > 0 } ? Path.TrimEndingDirectorySeparator(Out) + (trial > 0 ? "_essai" : "") : throw new ArgumentException("the project names no output folder")));
         var (usable, list, menu) = Disc(trial);
@@ -226,8 +237,8 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
         if (Kind != "dvd") log(Ps5Note);
         var label = Label is { Length: > 0 } ? Label : "BURNSMITH";
         if (trial > 0) log($"trial disc: {trial} s of each video, in {dir}");
-        if (Kind == "dvd") Dvd.Build(new DvdJob(list, dir, menu, ChapterMinutes, usable, Encode ?? new(FitDisc: true), Playback, Subtitles), log, cancel, progress);
-        else BluRay.Build(new BluRayJob(list, dir, menu, Kind == "uhd", label, ChapterMinutes, Encode ?? new(FitDisc: true), usable, Playback, Subtitles, HdmvMenu, Avchd), log, cancel, progress);
+        if (Kind == "dvd") Dvd.Build(new DvdJob(list, dir, menu, ChapterMinutes, usable, Encode ?? new(), Playback, Subtitles), log, cancel, progress);
+        else BluRay.Build(new BluRayJob(list, dir, menu, Kind == "uhd", label, ChapterMinutes, Encode ?? new(), usable, Playback, Subtitles, HdmvMenu, Avchd), log, cancel, progress);
         File.Delete(IsoFile(dir)); // an image of an earlier build must never be burnt by mistake
         var checkDir = Avchd && Kind != "dvd" ? Path.Combine(dir, "AVCHD") : dir;
         var found = DiscCheck.Folder(checkDir, usable / 0.89);

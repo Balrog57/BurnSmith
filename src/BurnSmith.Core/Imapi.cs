@@ -265,11 +265,27 @@ public static class Imapi
         log?.Invoke("verify: lecture du disque…");
         using var image = File.OpenRead(isoFile);
         using var disc = File.OpenHandle($@"\\.\{letter[..2]}", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        CompareImage(image, (buffer, offset) => RandomAccess.Read(disc, buffer, offset), progress, cancel);
-        log?.Invoke("verify: identique à l'image");
+        // The mounted UDF volume may end before the final anchor/padding of the ISO.
+        // Relax the filesystem boundary on this read-only handle only. Never shorten the comparison.
+        const uint FSCTL_ALLOW_EXTENDED_DASD_IO = 0x90083;
+        CompareDisc(image, () => DeviceIoControl(disc, FSCTL_ALLOW_EXTENDED_DASD_IO, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero),
+            (buffer, offset) => RandomAccess.Read(disc, buffer, offset), log, progress, cancel);
+        log?.Invoke($"verify: identique à l'image ({image.Length / 2048} secteurs, {image.Length} octets)");
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle handle, uint code,
+        IntPtr input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+
     delegate int ReadAt(Span<byte> buffer, long offset);
+
+    static void CompareDisc(Stream image, Func<bool> allowExtended, ReadAt read, Action<string>? log = null,
+        IProgress<double>? progress = null, CancellationToken cancel = default)
+    {
+        if (!allowExtended())
+            log?.Invoke($"Lecture étendue indisponible (Windows {Marshal.GetLastWin32Error()}). Vérification intégrale en lecture standard.");
+        CompareImage(image, read, progress, cancel);
+    }
 
     static void CompareImage(Stream image, ReadAt read, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
@@ -290,7 +306,11 @@ public static class Imapi
                 if (got == 0)
                     throw new IOException($"Verification failed: the disc ends at byte {offset + compared:N0}, the image at {total:N0}.");
                 if (!a.AsSpan(compared, got).SequenceEqual(b.AsSpan(0, got)))
-                    throw new IOException($"Verification failed near {(offset + compared) / 1048576} MiB: the disc does not match the image.");
+                {
+                    var first = a.AsSpan(compared, got).CommonPrefixLength(b.AsSpan(0, got));
+                    var at = offset + compared + first;
+                    throw new IOException($"Verification failed at sector {at / 2048}, byte {at}: the disc does not match the image.");
+                }
                 compared += got;
             }
             offset += n;
@@ -322,7 +342,30 @@ public static class Imapi
         if (Passes()) return false;
         length++;
         actual[^1]++;
-        return !Passes();
+        if (Passes()) return false;
+
+        const int size = 14400 * 2048, mounted = (14400 - 288) * 2048;
+        var iso = new byte[size];
+        iso[^1] = 0x5a;
+        bool VerifyVolume(bool extended, bool corrupt)
+        {
+            using var image = new MemoryStream(iso);
+            int limit = mounted;
+            int ReadVolume(Span<byte> buffer, long offset)
+            {
+                var count = Math.Min(buffer.Length, limit - (int)offset);
+                iso.AsSpan((int)offset, count).CopyTo(buffer);
+                if (corrupt && offset + count == size) buffer[count - 1] ^= 1;
+                return count;
+            }
+            try
+            {
+                CompareDisc(image, () => { if (extended) limit = size; return extended; }, ReadVolume);
+                return true;
+            }
+            catch (IOException) { return false; }
+        }
+        return !VerifyVolume(false, false) && VerifyVolume(true, false) && !VerifyVolume(true, true);
     }
 
     /// <summary>Opens the tray of the drive.</summary>

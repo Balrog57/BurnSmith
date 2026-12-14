@@ -180,7 +180,7 @@ static class SettingsCheck
             Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", "-f", "lavfi", "-i", "sine=f=440:d=2", "-f", "lavfi", "-i", "sine=f=880:d=2", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "ac3", film]);
             File.WriteAllText(srt, "1\n00:00:00,500 --> 00:00:01,500\nBonjour\n");
             var log = new List<string>();
-            Dvd.Build(new DvdJob([new DiscTitle(film, Audio: [0, 1], Subtitles: [0], External: [new ExternalSubtitle(srt, "fre")])], disc, Theme(dir, "THEME03", true)), log.Add);
+            Dvd.Build(new DvdJob([new DiscTitle(film, Audio: [0, 1], Subtitles: [0], External: [new ExternalSubtitle(srt, "fre")])], disc, Theme(dir, "THEME03", true), Encode: new(AllowConversion: true)), log.Add);
             check("vrai DVD : ffmpeg ne se plaint d'aucun codec donné deux fois", log.Count > 0 && !log.Any(l => l.Contains("Multiple -codec")));
 
             var vts = File.ReadAllBytes(Path.Combine(disc, "VIDEO_TS", "VTS_01_0.IFO"));
@@ -231,7 +231,7 @@ static class SettingsCheck
             var sources = Enumerable.Range(0, 6).SelectMany(i => new[] { "-f", "lavfi", "-i", $"sine=f={300 + 100 * i}:d=2" });
             var streams = Enumerable.Range(1, 6).SelectMany(i => new[] { "-map", $"{i}:a" });
             Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=2", .. sources, "-map", "0:v", .. streams, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "ac3", film6]);
-            Dvd.Build(new DvdJob([new DiscTitle(film6, Audio: [0, 1, 2, 3, 4, 5], Subtitles: [0, 1, 2, 3, 4], External: [.. new[] { "fre", "eng", "spa", "ger", "ita" }.Select(l => new ExternalSubtitle(srt, l))])], worst, Theme(dir, "THEME04", true)));
+            Dvd.Build(new DvdJob([new DiscTitle(film6, Audio: [0, 1, 2, 3, 4, 5], Subtitles: [0, 1, 2, 3, 4], External: [.. new[] { "fre", "eng", "spa", "ger", "ita" }.Select(l => new ExternalSubtitle(srt, l))])], worst, Theme(dir, "THEME04", true), Encode: new(AllowConversion: true)));
             var ifo = File.ReadAllBytes(Path.Combine(worst, "VIDEO_TS", "VTS_01_0.IFO"));
             int Word(int o) => (int)BinaryPrimitives.ReadUInt32BigEndian(ifo.AsSpan(o));
             var chains = Word(0xD0) * 2048 + Word(Word(0xD0) * 2048 + 12);

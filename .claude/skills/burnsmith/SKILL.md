@@ -32,6 +32,10 @@ Sans argument, l'exe affiche son usage et sort avec 2.
 6. **Contrôler** : `burnsmith check-disc sortie.iso DOSSIER`.
 7. **Graver** (après accord) : `burnsmith drives` puis `burnsmith burn sortie.iso F: [--speed 4] [--no-verify] [--eject] [--erase]`. La gravure relit le disque (sauf `--no-verify`) ; un BD-RE/DVD±RW déjà écrit demande `--erase`.
 
+## Précontrôle avant fabrication
+
+Exécuter la commande bd, bd --uhd, dvd ou project avec --preflight, sans --out. Lire le JSON canBuild, decision et tracks (action et reason par piste). Par défaut toutes les pistes intégrées sont sélectionnées et toute conversion bloque. Avec --quality source la copie est stricte. Après choix explicite de conversion, retirer --quality source et passer --allow-conversion, notamment pour le DVD. Une piste refusée reste bloquante. Vérifier de nouveau le plan avant de remplacer --preflight par --out DOSSIER.
+
 ## Fabriquer un disque
 
 ```bash
@@ -46,7 +50,7 @@ burnsmith dvd --video ep1.mkv --name "Épisode 1" --video ep2.mkv --name "Épiso
 |---|---|
 | Type de disque | `bd` (Blu-ray), `bd --uhd` (4K), `dvd` |
 | Taille | bd : `--profile BD25\|BD50\|BD9\|BD5\|MiniBD` (ajouter ` 720p`), `--capacity GO` (taille utilisable : 46.5 = BD-50, 7.6 = DVD-9, 1.3 = Mini DVD 8 cm ; `0` = sans limite, rien n'est adapté ni contrôlé en taille) |
-| Qualité | bd : `--quality fit` (défaut, « Adapter au disque ») `\|source\|15\|20\|30\|KBPS` ; `--reencode --crf N --preset NOM` ; dvd : `--dvd-kbps N` ; `--cpu` (sans carte NVIDIA) ; `--fps R` |
+| Qualité | bd : `--quality fit` (« Adapter au disque ») `\|source\|15\|20\|30\|KBPS` ; `--reencode --crf N --preset NOM` ; dvd : `--dvd-kbps N` ; `--cpu` (sans carte NVIDIA) ; `--fps R` |
 | DVD | `--pal` \| `--ntsc`, `--4x3` |
 | Pistes (par vidéo) | `--audio N,N`, `--sub N,N` | `--sub none`, `--default-audio N`, `--default-sub N`, `--track-lang a0=fre,s1=eng`, `--sub-file fra=film.srt` (srt, ass, vtt, sup, idx), `--sub-delay 0=1.5,2=-0.4` (le sous-titre N plus tard de tant de secondes, plus tôt si négatif), `--audio-delay 0=0.2` (pareil pour la piste audio N), `--audio-volume 0=-6` (la piste audio N plus forte ou moins forte de tant de dB, de -30 à 30 ; une piste qui serait copiée telle quelle, AC-3 ou DTS, est alors réencodée), `--audio-file fra=doublage.ac3` (répétable : un son à part, un doublage par exemple, gardé comme piste audio de plus ; ac3, eac3, dts, thd, flac, wav, m4a, mka, mkv… dont la première piste son est prise ; numérotée après les pistes de la vidéo, ce numéro sert à `--audio-delay`, `--audio-volume`, `--default-audio` : la première d'une vidéo à 2 pistes est la 2) |
 | Sous-titres en texte (disque) | `--sub-font Arial`, `--sub-size 125` (% de la taille habituelle), `--sub-color FFE600`, `--sub-position 10` (0 = en bas, 100 = en haut) |\| `--sub none`, `--default-audio N`, `--default-sub N`, `--track-lang a0=fre,s1=eng`, `--sub-file fra=film.srt` (srt, ass, vtt, sup, idx) |

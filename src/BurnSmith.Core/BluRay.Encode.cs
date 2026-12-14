@@ -37,19 +37,19 @@ public static partial class BluRay
         }
         PrepareSubtitles(job, title, src, [.. subs.Where(x => x.Track.Index >= 0)], log);
         // a subtitle with nothing to show in the part kept is an empty file, which tsMuxeR cannot take
-        Blanks(subs, lined != null, file => new FileInfo(file).Length == 0, job.Uhd ? (1920, 1080) : VideoSize(job), log);
+        Blanks(subs, lined != null, file => new FileInfo(file).Length == 0, job.Uhd ? (1920, 1080) : SourceSize(job, src), log);
         foreach (var (s, file) in subs.Where(x => x.Track.IsPgs && x.Track.File != null))
         {
             // the pictures of a PGS file are placed on a plane of its own size: 1920x1080 on a Blu-ray, also on a 4K one
-            var (planeW, planeH) = job.Uhd ? (1920, 1080) : VideoSize(job);
+            var (planeW, planeH) = job.Uhd ? (1920, 1080) : SourceSize(job, src);
             if (PgsSubtitles.PlaneSize(File.ReadAllBytes(file)) is { } plane && plane != (planeW, planeH))
                 log($"warning: subtitle '{s.Name}' is made for a {plane.Width}x{plane.Height} screen, the disc is {planeW}x{planeH}: its pictures may not sit where they were meant to");
         }
 
-        var fps = DiscRate(mvc ? src.Fps : Fps(job, src), VideoSize(job).H).TsMuxer; // a 3D film is copied: its own rate
+        var fps = DiscRate(mvc ? src.Fps : Fps(job, src), SourceSize(job, src).H).TsMuxer; // a 3D film is copied: its own rate
         var chapterTimes = title.ChapterList(src.Duration, job.ChapterMinutes);
         var chapters = string.Join(';', chapterTimes.Select(t => TimeSpan.FromSeconds(t).ToString(@"hh\:mm\:ss\.fff", Inv)));
-        var (w, h) = VideoSize(job);
+        var (w, h) = SourceSize(job, src);
         var lines = new List<string>
         {
             // PCR on its own PID, and for a copied H.264 the SEI / SPS a player needs added where missing: what Leawo's and Yuhan's tsMuxeR lines also ask
@@ -394,7 +394,7 @@ public static partial class BluRay
     /// <summary>
     /// Copies compatible streams, carries TrueHD with companion AC-3 and uses LPCM when audio has to be decoded in quality mode.
     /// </summary>
-    static string AudioMode(AudioTrack a, DiscTitle t, bool uhd, EncodeOptions? enc)
+    internal static string AudioMode(AudioTrack a, DiscTitle t, bool uhd, EncodeOptions? enc)
     {
         var normalize = enc?.NormalizeAudio == true;
         if (CopiesAudio(a, t, uhd, enc?.CopyEac3 != false, normalize)) return "copy";
@@ -459,24 +459,36 @@ public static partial class BluRay
     static bool IsUhdMain10(string codec, string profile, string pixelFormat) =>
         codec == "hevc" && profile == "Main 10" && pixelFormat == "yuv420p10le";
 
-    /// <summary>Whether the title's video goes on the disc as it is (stream copy) instead of being re-encoded; <see cref="TargetKbps"/> and <see cref="Prepare"/> must agree on it.</summary>
-    internal static bool CopiesVideo(BluRayJob job, DiscTitle title, SourceInfo s, int kbps)
+    internal static (int W, int H) SourceSize(BluRayJob job, SourceInfo s) =>
+        !job.Uhd && job.Encode?.ForceReencode != true && job.Encode?.BdKbps is null or 0 &&
+        s is { Width: 1280, Height: 720 } ? (1280, 720) : VideoSize(job);
+
+    internal static bool CopiesVideo(BluRayJob job, DiscTitle title, SourceInfo s, int kbps) =>
+        ConversionReason(job, title, s, kbps) == null;
+
+    internal static string? ConversionReason(BluRayJob job, DiscTitle title, SourceInfo s, int kbps)
     {
-        var (w, h) = VideoSize(job);
+        var (w, h) = SourceSize(job, s);
         var rate = DiscRate(Fps(job, s), h).Ffmpeg;
-        var fpsOk = Math.Abs(s.Fps - Value(rate)) < 0.01; // the disc keeps the source's rate as it is (720p has no 25: such a source is made again at 50)
-        var enc = job.Encode ?? new EncodeOptions();
-        // a cut that starts later must be re-encoded to begin on the exact frame (a copy starts on the keyframe before it); a 4K passthrough copies it anyway
-        var copyCut = title.Start == 0 || (job.Uhd && !enc.ForceReencode && kbps == 0);
-        // Copy a UHD picture only when the bitstream is already Main 10, 4:2:0.
-        return !enc.ForceReencode && kbps == 0 && copyCut && (job.Uhd ? IsUhdMain10(s.VideoCodec, s.Profile, s.PixFmt) && s.Level is > 0 and <= 153 // 4:2:0 up to level 5.1, all a 4K player takes
-                      // a file above 48 Mb/s on average, sound included, cannot hold a video within a Blu-ray's 40
-                      : (s.PlayerReadyH264 || s.PlayerReadyMpeg2) && s.Hdr == "SDR" && Tools.SizeOf(title.Video) * 8.0 / Math.Max(1, s.FileDuration > 0 ? s.FileDuration : s.Duration) <= 48e6)
-               && s.Width == w && s.Height == h && fpsOk && !s.Rotated
-               && title.Effects is null or { IsEmpty: true } // effects are drawn into the picture, so it is made again
-               && title.Gaps.Count == 0 // several clips are joined frame by frame
-               // 1080 at 25 or 29.97 exists on a Blu-ray only as fields: a progressive stream is made again with the flags (last: it reads the file)
-               && (Fields(rate, h).Length == 0 || FlaggedAsFields(title.Video));
+        if (job.Encode?.ForceReencode == true) return "Réencodage demandé";
+        if (kbps > 0) return $"Débit cible de {kbps} kbit/s";
+        if (s.Width != w || s.Height != h) return $"Résolution source {s.Width}×{s.Height} incompatible";
+        if (!double.IsFinite(s.Fps) || Math.Abs(s.Fps - Value(rate)) >= 1e-9) return $"Cadence source {s.FrameRate} incompatible";
+        if (title.Start != 0 && !job.Uhd || title.Gaps.Count != 0) return "Coupe à l’image près";
+        if (s.Rotated || title.Effects is { IsEmpty: false }) return "Rotation ou effet vidéo";
+        if (job.Uhd)
+        {
+            if (!IsUhdMain10(s.VideoCodec, s.Profile, s.PixFmt) || s.Level is <= 0 or > 153)
+                return "HEVC Main 10 4:2:0 jusqu’au niveau 5.1 requis";
+        }
+        else
+        {
+            if (!s.PlayerReadyH264 && !s.PlayerReadyMpeg2) return "H.264 8 bits jusqu’au niveau 4.1 ou MPEG-2 Main requis";
+            if (s.Hdr != "SDR") return "Conversion HDR vers SDR";
+            if (Tools.SizeOf(title.Video) * 8.0 / Math.Max(1, s.FileDuration > 0 ? s.FileDuration : s.Duration) > 48e6)
+                return "Débit moyen supérieur à 48 Mbit/s";
+        }
+        return Fields(rate, h).Length != 0 && !FlaggedAsFields(title.Video) ? "Entrelacement requis" : null;
     }
 
     static bool NeedsTsAudio(bool noVideo, AudioTrack a, string mode) => noVideo || mode is not ("thd" or "lpcm") || a.Codec == "eac3";
@@ -507,7 +519,7 @@ public static partial class BluRay
     static void Prepare(BluRayJob job, DiscTitle title, SourceInfo s, IReadOnlyList<AudioTrack> audio, string output, int kbps, Action<string> log,
                         bool noVideo = false, bool forceCpu = false) // noVideo: the sound and subtitles only (a 3D film's picture is muxed from the source itself)
     {
-        var (w, h) = VideoSize(job);
+        var (w, h) = SourceSize(job, s);
         var enc = job.Encode ?? new EncodeOptions();
         var videoOk = CopiesVideo(job, title, s, kbps);
         if (job.Uhd && !videoOk && !IsUhdMain10(s.VideoCodec, s.Profile, s.PixFmt))
@@ -697,8 +709,8 @@ public static partial class BluRay
     {
         var span = s.Duration + title.GapLength;
         WriteOwnSubtitles(title, subs.Where(x => x.Track.File == null && !x.Track.IsVobSub).ToList(), span, log); // a VobSub is made apart, the subtitle files too
-        foreach (var (t, file) in subs.Where(x => x.Track.File != null)) WriteExternalSubtitle(title, t, span, file, job.Uhd ? (1920, 1080) : VideoSize(job), log);
-        foreach (var (t, file) in subs.Where(x => x.Track.File == null && x.Track.IsVobSub)) WriteEmbeddedVobSub(title, t, span, file, job.Uhd ? (1920, 1080) : VideoSize(job), log);
+        foreach (var (t, file) in subs.Where(x => x.Track.File != null)) WriteExternalSubtitle(title, t, span, file, job.Uhd ? (1920, 1080) : SourceSize(job, s), log);
+        foreach (var (t, file) in subs.Where(x => x.Track.File == null && x.Track.IsVobSub)) WriteEmbeddedVobSub(title, t, span, file, job.Uhd ? (1920, 1080) : SourceSize(job, s), log);
         foreach (var (t, file) in subs) { title.Delay(t, file, span); title.CloseGaps(file, span); }
         foreach (var (t, file) in subs.Where(x => !x.Track.IsPicture)) TidySubtitle(file);
         if (job.Subtitles is { } st && (st.Lift > 0 || st.Scale != 100 || (job.Uhd && st.CalibratedNits is > 0 and < 400)))
