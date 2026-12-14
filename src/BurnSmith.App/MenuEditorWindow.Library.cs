@@ -404,7 +404,26 @@ public partial class MenuEditorWindow
         return true;
     }
 
-    /// <summary>For the off-screen snapshot: the remote's keys pressed one after the other on the Test step ("Right,Enter").</summary>
+    /// <summary>Select a page through the editor strip and wait for its layout before capturing.</summary>
+    internal async Task ShowSnapshotPage(string page)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (PageStrip.ItemsSource is not List<Slide>)
+        {
+            if (error != null || DateTime.UtcNow >= deadline) throw new InvalidOperationException("Vignettes indisponibles.");
+            await Task.Delay(100);
+        }
+        var slides = (List<Slide>)PageStrip.ItemsSource;
+        PageStrip.SelectedItem = slides.First(s => s.Id == page);
+        while (current?.Id != page)
+        {
+            if (DateTime.UtcNow >= deadline) throw new InvalidOperationException($"Page indisponible : {page}");
+            await Task.Delay(100);
+        }
+        UpdateLayout();
+        await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+    }
+
     public async Task TryRemote(string keys)
     {
         ShowStep(EditorStep.Test);

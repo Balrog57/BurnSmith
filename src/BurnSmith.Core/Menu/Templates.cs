@@ -18,7 +18,9 @@ public static class Templates
         public override string ToString() => Name;
     }
 
-    public static string Dir { get; } = AppFiles.UserFolder("mine", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BurnSmith", "templates"));
+    internal static string? CheckDirectory { get; set; }
+    public static string Dir => CheckDirectory ?? UserDirectory.Value;
+    static readonly Lazy<string> UserDirectory = new(() => AppFiles.UserFolder("mine", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BurnSmith", "templates")));
 
     static string SafeName(string name)
     {

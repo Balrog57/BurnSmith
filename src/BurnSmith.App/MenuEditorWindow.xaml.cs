@@ -524,9 +524,8 @@ public partial class MenuEditorWindow : Window
             if (mine != version) return; // a newer edit is already rendering
             shot = new Shot(d, facts, pages);
             shot.Cache[page.Id] = images;
-            Show(page, images);
             error = null;
-            UpdateValidationStatus();
+            Show(page, images);
             _ = FillStrip(shot, mine);
         }
         catch (Exception ex)
@@ -575,7 +574,7 @@ public partial class MenuEditorWindow : Window
         FillZonePanel();
         if (page.Buttons.All(b => b.Id != focusId)) focusId = page.Buttons.FirstOrDefault()?.Id;
         var mainPages = shot?.Pages.Where(p => !p.Id.StartsWith("pop", StringComparison.Ordinal)).ToList() ?? [];
-        PageText.Text = IsPreviewingPopup ? $"Pop-up · titre {previewPlaying}" :
+        PageText.Text = IsPreviewingPopup ? $"Pop-up · titre {previewPlaying ?? content.Playlist}" :
             $"{PageName(page.Id)} · page {mainPages.FindIndex(p => p.Id == page.Id) + 1} / {mainPages.Count}";
         SyncPageMediaToUi();
         if (PageStrip.ItemsSource is List<Slide> slides)
@@ -585,6 +584,7 @@ public partial class MenuEditorWindow : Window
             stripSync = false;
         }
         RefreshMenuPreview(page);
+        UpdateValidationStatus();
         DrawStage();
     }
 

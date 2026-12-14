@@ -105,6 +105,9 @@ jobs:
         run: ./src/BurnSmith.Cli/bin/Release/net10.0-windows/BurnSmith.Cli.exe check-highlights
 
       # only the templates in git here (built-in and open library), no installed one
+      - name: Check menu text in French and English
+        run: ./src/BurnSmith.Cli/bin/Release/net10.0-windows/BurnSmith.Cli.exe check-text
+
       - name: check-templates
         run: ./src/BurnSmith.Cli/bin/Release/net10.0-windows/BurnSmith.Cli.exe check-templates
 

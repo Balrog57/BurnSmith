@@ -613,6 +613,7 @@ public static partial class MenuBuilder
                 entries.Add(("main", d.MainMenuLabel, new MenuAction("menu")));
             const int gap = 50;
             var n = entries.Count;
+            if (!vertical) bw = Math.Min(Math.Clamp(pop.ButtonWidth, 160, 520), (W - 192 - gap * (n - 1)) / n);
             var ops = new List<Op> { new Fill(bgBox, barFill, shade, 0) };
             var buttons = new List<MenuButton>();
             if (vertical)

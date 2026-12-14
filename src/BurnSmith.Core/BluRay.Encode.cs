@@ -326,7 +326,6 @@ public static partial class BluRay
         var part = Path.Combine(work, "music_part.wav");
         Tools.Run(ffmpeg, ["-y", "-v", "error", "-ss", start.ToString(Inv), "-i", music, "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "48000", part], log); // -vn: cover art is a video stream
         if (new FileInfo(part).Length < 100_000) throw new InvalidDataException($"{Path.GetFileName(music)}: nothing to play from {start} s"); // looping an empty file never ends
-        var fade = Math.Clamp(menu.MusicFade, 0, seconds / 2);
         // a song is mastered far louder than a film (Bright: menu song -11 LUFS, film -25): one linear gain down to a film's level, never up (no clipping)
         double? loudness = null;
         Tools.Run(ffmpeg, ["-hide_banner", "-nostats", "-i", part, "-af", "ebur128", "-f", "null", "-"],
@@ -334,9 +333,9 @@ public static partial class BluRay
         var gain = loudness is double lufs && lufs > MusicLufs ? Math.Pow(10, (MusicLufs - lufs) / 20) : 1;
         if (gain < 1) log($"menu music: {loudness:0.0} LUFS brought down to {MusicLufs} LUFS, a film's loudness");
         var filter = $"volume={(gain * Math.Clamp(menu.MusicVolume, 0, 300) / 100.0).ToString("0.#####", Inv)}"
-            + (fade > 0 ? $",afade=t=in:st=0:d={fade},afade=t=out:st={seconds - fade}:d={fade}" : "");
+            + menu.MusicEnvelope(menu.RepeatMusic ? seconds : Math.Min(seconds, (int)Math.Ceiling(length - start))) + ",apad";
         var output = Path.Combine(work, "music.wav");
-        Tools.Run(ffmpeg, ["-y", "-v", "error", "-stream_loop", "-1", "-i", part, "-t", seconds.ToString(Inv), "-af", filter, "-ac", "2", "-ar", "48000", output], log);
+        Tools.Run(ffmpeg, ["-y", "-v", "error", "-stream_loop", menu.RepeatMusic ? "-1" : "0", "-i", part, "-t", seconds.ToString(Inv), "-af", filter, "-ac", "2", "-ar", "48000", output], log);
         return output;
     }
 

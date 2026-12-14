@@ -383,9 +383,11 @@ static class ElementsCheck
             // « Enregistrer le modèle » : the saved design is found by its name wherever a template is named, with its own pictures
             var keptDesign = elPic.Clone();
             keptDesign.Name = "check-" + Guid.NewGuid().ToString("N")[..8];
-            Templates.Save(keptDesign);
+            var checkDir = Directory.CreateTempSubdirectory("burnsmith-model-").FullName;
+            Templates.CheckDirectory = checkDir;
             try
             {
+                Templates.Save(keptDesign);
                 // a template whose buttons carry their word: French by default, the template's own picture on request, each with its chosen state
                 Func<MenuDesign, string, (string? Picture, string? Focus)> wordsOf = (t, language) =>
                 {
@@ -406,9 +408,9 @@ static class ElementsCheck
                       new MenuDesign().ButtonLanguage == "fr" && en.Picture != null && !inFrench(en.Picture) && !inFrench(en.Focus)
                       && MenuRenderer.Size(fr.Picture!) == MenuRenderer.Size(en.Picture) && (en.Focus == null) == (fr.Focus == null));
                 Check("un modèle enregistré se retrouve par son nom (Mes modèles), avec ses boutons image",
-                      TemplateCatalog.Find(keptDesign.Name) is { } again && again.Elements.Count == keptDesign.Elements.Count && again.Elements[^3].Image == normalPic && Templates.List().Any(t => t.Name == keptDesign.Name));
+                      TemplateCatalog.Find(keptDesign.Name) is { } again && again.Elements.Count == keptDesign.Elements.Count && again.Elements[^3].Image is { } saved && File.ReadAllBytes(saved).SequenceEqual(File.ReadAllBytes(normalPic)) && Templates.List().Any(t => t.Name == keptDesign.Name));
             }
-            finally { Templates.Delete(keptDesign.Name); }
+            finally { Templates.CheckDirectory = null; Tools.TryDelete(checkDir); }
     
             // a pack written by hand (Vamp): the bonus has its picture button, a row has its own picture ({n} = its number), lit in place when chosen
             var handDir = Path.Combine(Path.GetTempPath(), "burnsmith-hand-" + Guid.NewGuid().ToString("N"));

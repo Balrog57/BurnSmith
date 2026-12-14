@@ -501,7 +501,7 @@ public static partial class MenuRenderer
                     dc.DrawRectangle(new SolidColorBrush(Col(d.SelectionInk, Math.Max(0.15, d.SelectionOpacity / 100.0))), null, new Rect(m, box.H - 12, b.Rect.W, 8));
                     break;
                 case "textcolor": // no frame: the label is redrawn in the accent colour (the text-colour style)
-                    DrawLabel(dc, d, new Label(label!, new Box(m, m, b.Rect.W, b.Rect.H), Math.Clamp(b.Rect.H / 3, 20, 54), true), Col(d.SelectionInk));
+                    DrawLabel(dc, d, (written ?? new Label(label!, b.Rect, Math.Clamp(b.Rect.H / 3, 20, 54), true)) with { Rect = new Box(m, m, b.Rect.W, b.Rect.H) }, Col(d.SelectionInk));
                     break;
                 default: // "box": the accent frame BurnSmith has always drawn; around a picture (no label) a bare frame, as DVDFab and Yuhan do, or the fill hides the thumbnail
                     var pen = new Pen(new SolidColorBrush(Col(d.SelectionInk)), 6);
@@ -674,22 +674,51 @@ public static partial class MenuRenderer
     internal static double TextWidth(Text t) =>
         new FormattedText(t.Value, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face(t), t.Size, Brushes.White, 1.0).WidthIncludingTrailingWhitespace;
 
-    static void DrawText(DrawingContext dc, Text t)
+    // Measure unconstrained before enabling ellipsis. Use the same WPF typeface,
+    // language and wrapping for authoring, the editor and the template audit.
+    static (FormattedText Text, double Size, int Lines, bool Fits) Fit(
+        Func<double, FormattedText> make, Box box, double requested, bool wrap)
+    {
+        var width = Math.Max(1, box.W - 2);
+        var height = Math.Max(1, box.H);
+        bool Fits(FormattedText text, bool multiline)
+        {
+            if (multiline) text.MaxTextWidth = width;
+            return text.Width <= width && text.Height <= height + 1;
+        }
+        var original = make(requested);
+        if (Fits(original, wrap)) return (original, requested, wrap ? int.MaxValue : 1, true);
+        var minimum = Math.Min(requested, Math.Max(14, requested * 0.45));
+        var multiline = wrap || (height >= minimum * 2.6 && original.Width * minimum / requested > width);
+        double lo = minimum, hi = requested;
+        var best = make(lo);
+        var fits = Fits(best, multiline);
+        if (fits)
+        {
+            for (int step = 0; step < 8 && hi - lo > 0.1; step++)
+            {
+                var mid = (lo + hi) / 2;
+                var candidate = make(mid);
+                if (Fits(candidate, multiline)) (lo, best) = (mid, candidate);
+                else hi = mid;
+            }
+        }
+        var lines = !multiline ? 1 : fits ? int.MaxValue : Math.Max(1, (int)(height / (lo * 1.25)));
+        return (best, lo, lines, fits);
+    }
+
+    static (FormattedText Text, double Size, int Lines, bool Fits) LayoutText(Text t)
     {
         var face = Face(t);
-        FormattedText Make(double size) => new(t.FontDir == null ? t.Value : Drawable(face, t.Value), System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                                               face, size, new SolidColorBrush(Col(t.Color)), 1.0);
-        // one line longer than its zone is drawn smaller (down to 60 %), then on two lines when the zone is high enough, before it is cut with "…":
-        // "Cobra Kai Saison 1" (01movie: 240 x 70 at 48) came out as "Cobra..."
-        var natural = t.Wrap ? 0 : Make(t.Size).WidthIncludingTrailingWhitespace;
-        // 0.98: a line shrunk to exactly its zone's width was still cut ("My Blu-r…" on 01movie), the last pixel being a matter of rounding
-        var size = natural > t.Rect.W ? Math.Max(t.Size * 0.6, t.Size * t.Rect.W / natural * 0.98) : t.Size;
-        var lines = t.Wrap ? Math.Max(1, (int)(t.Rect.H / (t.Size * 1.25))) : 1;
-        var room = (int)(t.Rect.H / (t.Size * 1.25)); // a zone high enough for several lines at full size takes them first (a synopsis in a tall text box)
-        if (!t.Wrap && natural > t.Rect.W && room >= 2) (lines, size) = (room, t.Size);
-        else if (!t.Wrap && natural * 0.6 > t.Rect.W && t.Rect.H / 2.5 >= t.Size * 0.5) (lines, size) = (2, Math.Min(size, t.Rect.H / 2.5));
-        var text = Make(size);
-        text.MaxTextWidth = t.Rect.W;
+        var value = t.FontDir == null ? t.Value : Drawable(face, t.Value);
+        return Fit(size => new FormattedText(value, System.Globalization.CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight, face, size, new SolidColorBrush(Col(t.Color)), 1.0), t.Rect, t.Size, t.Wrap);
+    }
+
+    static void DrawText(DrawingContext dc, Text t)
+    {
+        var (text, _, lines, _) = LayoutText(t);
+        text.MaxTextWidth = Math.Max(1, t.Rect.W - 2);
         text.MaxLineCount = lines;
         text.Trimming = TextTrimming.CharacterEllipsis;
         var x = t.Align == "left" ? t.Rect.X : t.Rect.X + (t.Rect.W - text.Width) / (t.Align == "right" ? 1 : 2);
@@ -698,8 +727,8 @@ public static partial class MenuRenderer
             at += new Vector(t.Rect.X + 2 - ink.X, t.Rect.Y + (int)t.Size * 7 / 20 + 2 - ink.Y);
         if (t.Shadow != null) // under everything; a blurred shadow is drawn sharp at half its strength, as for the pictures (Simplify)
         {
-            var shade = Make(size);
-            (shade.MaxTextWidth, shade.MaxLineCount, shade.Trimming) = (t.Rect.W, lines, TextTrimming.CharacterEllipsis);
+            var shade = LayoutText(t).Text;
+            (shade.MaxTextWidth, shade.MaxLineCount, shade.Trimming) = (text.MaxTextWidth, lines, TextTrimming.CharacterEllipsis);
             shade.SetForegroundBrush(new SolidColorBrush(Col(t.Shadow, 0.5)));
             dc.DrawText(shade, new Point(at.X + t.ShadowOffset, at.Y + t.ShadowOffset));
         }
@@ -732,12 +761,31 @@ public static partial class MenuRenderer
     /// <summary>A label as written on the page: in capitals in the Metal style, like a title logo.</summary>
     static string Shown(MenuDesign d, string value) => d.ButtonStyle == "Metal" ? value.ToUpperInvariant() : value;
 
-    static void DrawLabel(DrawingContext dc, MenuDesign d, Label l, Color? colour = null)
+    static (FormattedText Text, double Size, int Lines, bool Fits) LayoutLabel(MenuDesign d, Label l, Color? colour = null)
     {
         var face = new Typeface(new FontFamily(d.Font), FontStyles.Normal, l.Bold ? FontWeights.Bold : FontWeights.SemiBold, FontStretches.Normal);
-        var text = new FormattedText(Shown(d, l.Value), System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                                     face, l.Size, new SolidColorBrush(colour ?? Col(l.Ink ?? d.TextColor)), 1.0)
-        { MaxTextWidth = l.Rect.W, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+        return Fit(size => new FormattedText(Shown(d, l.Value), System.Globalization.CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight, face, size, new SolidColorBrush(colour ?? Col(l.Ink ?? d.TextColor)), 1.0),
+            LabelBox(l), l.Size, false);
+    }
+
+    static Box LabelBox(Label l) => l.Align == "center"
+        ? l.Rect with { W = Math.Max(1, l.Rect.W - Math.Min(32, l.Rect.W / 12)) } : l.Rect;
+
+    public static bool FitsText(MenuDesign design, Op op) => op switch
+    {
+        StyledOp s => FitsText(design, s.Inner),
+        Label l when !string.IsNullOrWhiteSpace(l.Value) => LayoutLabel(design, l).Fits,
+        Text t when !string.IsNullOrWhiteSpace(t.Value) => LayoutText(t).Fits,
+        _ => true
+    };
+
+    static void DrawLabel(DrawingContext dc, MenuDesign d, Label l, Color? colour = null)
+    {
+        var (text, _, lines, _) = LayoutLabel(d, l, colour);
+        text.MaxTextWidth = Math.Max(1, LabelBox(l).W - 2);
+        text.MaxLineCount = lines;
+        text.Trimming = TextTrimming.CharacterEllipsis;
         var x = l.Align == "left" ? l.Rect.X : l.Rect.X + (l.Rect.W - text.Width) / 2;
         var at = new Point(x, l.Rect.Y + (l.Rect.H - text.Height) / 2);
         if (d.ButtonStyle != "Metal")
@@ -780,11 +828,18 @@ public static partial class MenuRenderer
                 FontStyles.Normal, focused ? FontWeights.Bold : FontWeights.SemiBold, FontStretches.Normal);
             var fontSize = Math.Clamp(h * 0.36, 14, 28);
             var maxW = Math.Max(16, w - 20);
-            var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, fontSize, Brushes.White, 1.0)
-            { MaxTextWidth = maxW, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
+            FormattedText Make(double size) => new(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, Brushes.White, 1.0);
+            var (text, size, lines, _) = Fit(Make, new Box(0, 0, maxW, h - 4), fontSize, false);
+            var shadow = Make(size);
+            shadow.SetForegroundBrush(new SolidColorBrush(Color.FromArgb(180, 0, 0, 0)));
+            foreach (var layer in new[] { text, shadow })
+            {
+                layer.MaxTextWidth = maxW;
+                layer.MaxLineCount = lines;
+                layer.Trimming = TextTrimming.CharacterEllipsis;
+                layer.TextAlignment = TextAlignment.Center;
+            }
             var y = (h - text.Height) / 2;
-            var shadow = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, fontSize, new SolidColorBrush(Color.FromArgb(180, 0, 0, 0)), 1.0)
-            { MaxTextWidth = maxW, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
             dc.DrawText(shadow, new Point(10 + 1, y + 1));
             dc.DrawText(text, new Point(10, y));
         }

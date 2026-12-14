@@ -22,8 +22,19 @@ public sealed partial class InstalledTemplate
         }
         if (n.Child("label") is { } label)
         {
-            ops.Add(Txt(label, d.Title, label.Attr("align", "left")));
-            zones.Add(new("title", label.Rect()));
+            var title = Txt(label, d.Title, label.Attr("align", "left"));
+            // Keep the text and its edit handle together inside the TV-safe area.
+            var safe = SafeArea.Frame(0.9);
+            var box = title.Rect;
+            if (box.W > 0 && box.H > 0)
+            {
+                var width = Math.Min(box.W, safe.W);
+                var height = Math.Min(box.H, safe.H);
+                box = new Box(Math.Clamp(box.X, safe.X, safe.X + safe.W - width),
+                    Math.Clamp(box.Y, safe.Y, safe.Y + safe.H - height), width, height);
+            }
+            ops.Add(title with { Rect = box });
+            zones.Add(new("title", box));
         }
         TemplateTexts(ops, zones, n, d);
 
@@ -114,8 +125,34 @@ public sealed partial class InstalledTemplate
             foreach (var pic in n.Child("pics")?.Children("pic") ?? []) low = Math.Max(low, SolidBottom(Asset(pic.Attr("image")), pic.Rect())); // under a banner, not over it
             var middle = buttons.Count == 0 ? MenuBuilder.W / 2 : (int)buttons.Average(b => b.Rect.X + b.Rect.W / 2.0);
             var row = pills.Count * pillW + (pills.Count - 1) * pillGap;
-            var x0 = Math.Clamp(middle - row / 2, 20, MenuBuilder.W - row - 20);
-            Capsules(ops, buttons, d, pills, x0, Math.Min(low + 8, MenuBuilder.H - 70), pillW, 58, pillGap, 36);
+            var safe = SafeArea.Frame(0.9);
+            var x0 = Math.Clamp(middle - row / 2, safe.X, safe.X + safe.W - row);
+            var y = Math.Min(low + 8, safe.Y + safe.H - 58);
+            // Fit extra controls beside a low template row if there is no space below it.
+            bool Free(int x) => buttons.All(b => b.Rect.X >= x + row + 4 || b.Rect.X + b.Rect.W <= x - 4
+                || b.Rect.Y >= y + 62 || b.Rect.Y + b.Rect.H <= y - 4);
+            if (!Free(x0))
+            {
+                var options = buttons.SelectMany(b => new[] { b.Rect.X - row - 20, b.Rect.X + b.Rect.W + 20 });
+                var available = options.Where(x => x >= safe.X && x + row <= safe.X + safe.W && Free(x))
+                    .OrderBy(x => Math.Abs(x - x0)).FirstOrDefault(-1);
+                if (available >= 0)
+                {
+                    x0 = available;
+                    var aligned = buttons.Max(b => b.Rect.Y + (b.Rect.H - 58) / 2);
+                    var bottom = y;
+                    y = Math.Clamp(aligned, safe.Y, bottom);
+                    if (!Free(x0)) y = bottom;
+                }
+                else
+                {
+                    // A full-width row leaves room above it, not to the side.
+                    var previous = Math.Min(low + 8, MenuBuilder.H - 70);
+                    for (; y >= safe.Y && !Free(x0); y -= 4) { }
+                    if (y < safe.Y) y = previous;
+                }
+            }
+            Capsules(ops, buttons, d, pills, x0, y, pillW, 58, pillGap, 36);
         }
         return new MenuPage("root", ops, Link(buttons)) { Zones = zones };
     }
@@ -273,6 +310,32 @@ public sealed partial class InstalledTemplate
         if (number > 1 || around) Nav("prev", "left", "leftbuttontimage", "<", new MenuAction("page", PageId(d, prefix, number > 1 ? number - 1 : total)));
         if (root == null) Nav("home", "home", "homebuttontimage", "⌂", new MenuAction("page", "root"));
         if (number < total || around) Nav("next", "right", "rightbuttontimage", ">", new MenuAction("page", PageId(d, prefix, number < total ? number + 1 : 1)));
+        // The transparent margins of these skewed frames overlap. Split their
+        // hit areas along the middle of the overlap, keeping the focus artwork.
+        if (Name is "Cloudy Ocean Night" or "Infinite Universe")
+        {
+            var frames = slots.Select(slot => slot.Rect()).ToList();
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var b = buttons[i];
+                var r = b.Rect;
+                if (!frames.Contains(r)) continue;
+                int left = r.X, top = r.Y, right = Math.Min(MenuBuilder.W, r.X + r.W), bottom = r.Y + r.H;
+                foreach (var other in frames.Where(o => o != r && Meets(r, o)))
+                {
+                    if (other.Y == r.Y)
+                    {
+                        if (other.X < r.X) left = Math.Max(left, (other.X + other.W + r.X) / 2);
+                        else right = Math.Min(right, (r.X + r.W + other.X) / 2);
+                    }
+                    else if (other.Y < r.Y) top = Math.Max(top, (other.Y + other.H + r.Y) / 2);
+                    else bottom = Math.Min(bottom, (r.Y + r.H + other.Y) / 2);
+                }
+                if (right > left && bottom > top)
+                    buttons[i] = b with { Rect = new Box(left, top, right - left, bottom - top),
+                        FocusSlot = b.FocusSlot ?? (b.FocusImage == null ? null : r) };
+            }
+        }
         // Streaming (also used by Saison) draws the arrows over the outer thumbnails.
         // Leave the artwork intact but reserve the arrow strip for navigation.
         if (Name == "Streaming")
@@ -327,7 +390,7 @@ public sealed partial class InstalledTemplate
         var ops = new List<Op>();
         Background(ops, n, null, d);
         Pictures(ops, n, Hidden, panelIfMissing: true);
-        if (n.Child("video") is { } video && d.ShowPreview) ops.Add(Frame(video, c.PreviewPicture));
+        if (n.Child("video") is { } video && d.ShowPreview && d.PosterOr(c.PreviewPicture) is { } still) ops.Add(Frame(video, still));
         var audioBox = n.Child("audiolist")?.Rect() ?? default;
         foreach (var t in n.Child("texts")?.Children("text") ?? [])
         {

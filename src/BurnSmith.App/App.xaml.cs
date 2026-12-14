@@ -10,7 +10,7 @@ public partial class App : Application
 {
     /// <summary>
     /// burnsmith.exe [video | project.burnsmith]  opens the window, optionally with a video already loaded or a saved project open
-    /// burnsmith.exe [video] --snapshot out.png [design=template name] [editor[=template name]] [scroll[=pixels]] [step=N] [tab=N] [remote=Right,Enter] [button] [english] [zones] [safe] | [advanced] | [edit] | [queue] [focus]   renders the window (or the menu editor, on a template; scroll = bottom of its properties; lib / tab = the library / properties tab on show; button = the first library button dropped on the page; or the advanced settings; or the video edit)
+    /// burnsmith.exe [video] --snapshot out.png [design=template name] [editor[=template name]] [scroll[=pixels]] [step=N] [page=root|settings|pop1] [tab=N] [remote=Right,Enter] [button] [english] [zones] [safe] | [advanced] | [edit] | [queue] [focus]   renders the window (or the menu editor, on a template; scroll = bottom of its properties; lib / tab = the library / properties tab on show; button = the first library button dropped on the page; or the advanced settings; or the video edit)
     ///                                            off screen to a PNG and exits; lets the UI be checked without touching the desktop
     /// burnsmith.exe --language fr|en             the windows in that language for this run (the choice kept is in Paramètres avancés)
     /// burnsmith.exe --try-install file.exe       runs that file as the update's installer: how a stand-in proves the window's side of an update
@@ -54,7 +54,7 @@ public partial class App : Application
             window = win;
             OffScreen(window);
             window.Show();
-            if (e.Args.Contains("popup")) win.Result.Popup = true;
+            if (e.Args.Contains("popup")) win.PopupBox.IsChecked = true;
             int? Number(string name) => e.Args.FirstOrDefault(a => a.StartsWith(name + "=")) is { } a && int.TryParse(a[(name.Length + 1)..], out var n) ? n : null;
             if (e.Args.Contains("english")) win.PickLanguage("en");
             win.ShowTabs(Number("step"), Number("tab"), e.Args.Contains("button"));
@@ -79,6 +79,8 @@ public partial class App : Application
             if (window.FindName("CapacityBox") is System.Windows.Controls.ComboBox box) box.IsDropDownOpen = true; // builds the drop-down items with the theme's item style
         }
         await Task.Delay(2500); // lets async previews finish
+        if (e.Args.FirstOrDefault(a => a.StartsWith("page=")) is { } page && window is MenuEditorWindow editorPage)
+            await editorPage.ShowSnapshotPage(page[5..]);
         if (e.Args.FirstOrDefault(a => a.StartsWith("remote=")) is { } remote && window is MenuEditorWindow piloted)
         {
             await piloted.TryRemote(remote[7..]);

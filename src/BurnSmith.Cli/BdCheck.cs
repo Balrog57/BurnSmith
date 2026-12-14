@@ -306,6 +306,23 @@ static class BdCheck
             var s = Look(Stream(Bd("ac3441", [new DiscTitle(Clip("ac3441.mkv", Size720, 44100, Fine, ["-c:a", "ac3"]))]), 1));
             Check("AC-3 44.1 kHz is decoded to LPCM 48 kHz by default", s is { Audio: "pcm_bluray", SampleRate: 48000 }, $"{s.Audio} {s.SampleRate}");
         });
+        Part("menu music repeat", () =>
+        {
+            var tone = F("repeat.wav");
+            Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=997:sample_rate=48000:duration=2", tone]);
+            foreach (var repeat in new[] { false, true })
+            {
+                var menu = new MenuDesign { RepeatMusic = repeat, MusicFadeIn = false, MusicFadeOut = true, MusicFade = 1 };
+                var wav = BluRay.PrepareMusic(menu, tone, 5, F($"repeat-{repeat}"), _ => { });
+                var pcm = F("repeat.pcm");
+                Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", wav, "-f", "s16le", pcm]);
+                var samples = File.ReadAllBytes(pcm);
+                const int second = 48000 * 4;
+                Check($"menu music repeats only when selected ({repeat})",
+                    samples.Length == 5 * second && samples.AsSpan(0, second).ContainsAnyExcept((byte)0)
+                    && samples.AsSpan(3 * second, second).ContainsAnyExcept((byte)0) == repeat);
+            }
+        });
         Part("static BD-J menu loop", () =>
         {
             var film = Clip("silent-loop-film.mkv", Size720, 48000, Fine, Ac3At48);

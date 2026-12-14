@@ -49,6 +49,14 @@ public static class MenuValidator
                 issues.Add(new Issue("warning", "orphan", page.Id,
                     $"Bouton inatteignable à la télécommande sur « {page.Id} » : {b.Id}.", b.Rect, b.Id));
 
+        foreach (var raw in page.Ops.Concat(page.Buttons.SelectMany(b => b.FocusTexts ?? [])))
+        {
+            var op = raw is StyledOp styled ? styled.Inner : raw;
+            if (op is not (Label or Text) || MenuRenderer.FitsText(d, op)) continue;
+            var (rect, value) = op is Label l ? (l.Rect, l.Value) : (((Text)op).Rect, ((Text)op).Value);
+            issues.Add(new Issue("warning", "text", page.Id, $"Texte trop long sur « {page.Id} » : {value}.", rect, value));
+        }
+
         // 4. TV title-safe area (90 %)
         foreach (var (what, rect) in SafeArea.Outside(page, d))
             issues.Add(new Issue("warning", "safe", page.Id,

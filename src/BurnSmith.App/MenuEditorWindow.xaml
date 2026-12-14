@@ -31,7 +31,8 @@
     </Style>
     <Style x:Key="GalleryFilter" TargetType="RadioButton" BasedOn="{StaticResource Step}">
       <Setter Property="Margin" Value="0,0,6,0"/>
-      <Setter Property="Padding" Value="4,7"/>
+      <Setter Property="Padding" Value="2,7"/>
+      <Setter Property="FontSize" Value="12"/>
     </Style>
     <Style x:Key="Head" TargetType="TextBlock">
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -430,6 +431,12 @@
                       <TextBlock Text="Fondu audio (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="Entrée au début de la boucle, sortie à sa fin (0 = aucun)"/>
                       <TextBox Text="{Binding MusicFade, UpdateSourceTrigger=PropertyChanged}"/>
                     </DockPanel>
+                    <WrapPanel Margin="0,6">
+                      <CheckBox Content="Fondu entrant" IsChecked="{Binding MusicFadeIn}" Margin="0,0,14,4"/>
+                      <CheckBox Content="Fondu sortant" IsChecked="{Binding MusicFadeOut}" Margin="0,0,14,4"/>
+                      <CheckBox Content="Répéter la musique" IsChecked="{Binding RepeatMusic}" Margin="0,0,0,4"
+                                ToolTip="Répéter la musique si elle finit avant la fin de la boucle du menu"/>
+                    </WrapPanel>
                     <DockPanel Margin="0,4">
                       <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière."/>
                       <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged}"/>

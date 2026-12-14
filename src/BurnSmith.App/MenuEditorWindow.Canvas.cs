@@ -40,12 +40,23 @@ public partial class MenuEditorWindow
         var issues = MenuValidator.Validate(working, current, CurrentFormat);
         var top = issues.FirstOrDefault(i => i.Severity == "error") ?? issues.FirstOrDefault();
         if (top == null) { Status.Text = ""; return; }
+        var target = top.ButtonId switch
+        {
+            "button settings" => working.SettingsLabel,
+            "button play" => working.PlayLabel,
+            "button scenes" => working.ScenesLabel,
+            "button main" => working.MainMenuLabel,
+            "button back" => working.BackLabel,
+            string text when text.StartsWith("text ", StringComparison.Ordinal) => text[5..],
+            _ => top.ButtonId
+        };
         var msg = top.Kind switch
         {
             "overlap" => string.Format(Loc.T("Boutons superposés sur « {0} » : {1} et {2}."), top.PageId, top.ButtonId, top.TargetId),
             "limit" => string.Format(Loc.T("Norme DVD : maximum {0} boutons par page dépassé ({1})."), top.TargetId, current.Buttons.Count),
-            "orphan" => string.Format(Loc.T("Bouton inatteignable à la télécommande sur « {0} » : {1}."), top.PageId, top.ButtonId),
-            "safe" => string.Format(Loc.T("Hors zone sûre TV (90 %) sur « {0} » : {1}."), top.PageId, top.ButtonId),
+            "orphan" => string.Format(Loc.T("Bouton inatteignable à la télécommande sur « {0} » : {1}."), Loc.T(PageName(top.PageId)), target),
+            "text" => string.Format(Loc.T("Texte trop long sur « {0} » : {1}."), Loc.T(PageName(top.PageId)), top.ButtonId),
+            "safe" => string.Format(Loc.T("Hors zone sûre TV (90 %) sur « {0} » : {1}."), Loc.T(PageName(top.PageId)), target),
             _ => Loc.T(top.Message),
         };
         Status.Text = $"{(top.Severity == "error" ? "⛔" : "⚠")} {msg}";
@@ -560,6 +571,7 @@ public partial class MenuEditorWindow
             var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 1 : 10;
             switch (e.Key)
             {
+                case Key.Back:
                 case Key.Delete: OnElemDelete(s, new RoutedEventArgs()); break;
                 case Key.Escape: SelectElem(null); break;
                 case Key.Left: NudgeSelection(-step, 0); break;

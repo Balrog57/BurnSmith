@@ -300,10 +300,16 @@ public partial class MenuEditorWindow
                 }
                 if (music != null)
                 {
-                    var fade = Math.Clamp(design.MusicFade, 0, seconds / 2);
+                    var audible = seconds;
+                    if (!design.RepeatMusic)
+                    {
+                        var durationText = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", music]);
+                        if (double.TryParse(durationText, NumberStyles.Float, CultureInfo.InvariantCulture, out var length))
+                            audible = Math.Clamp((int)Math.Ceiling(length - Math.Max(0, design.MusicStart)), 0, seconds);
+                    }
                     var level = (design.MusicVolume / 100.0).ToString(CultureInfo.InvariantCulture);
                     sound = new(music, Math.Max(0, design.MusicStart), 0,
-                        $"volume={level}" + (fade > 0 ? $",afade=t=in:d={fade},afade=t=out:st={seconds - fade}:d={fade}" : ""), true);
+                        $"volume={level}" + design.MusicEnvelope(audible), design.RepeatMusic);
                 }
                 return (seconds, picture, sound);
             }, token);

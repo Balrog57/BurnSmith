@@ -208,6 +208,17 @@ public sealed class MenuDesign
     public int MusicStart { get; set; }
     public int MusicVolume { get; set; } = 100;
     public int MusicFade { get; set; } = 2;
+    public bool MusicFadeIn { get; set; } = true;
+    public bool MusicFadeOut { get; set; } = true;
+    public bool RepeatMusic { get; set; } = true;
+
+    public string MusicEnvelope(int seconds)
+    {
+        var fade = Math.Clamp(MusicFade, 0, seconds / 2);
+        if (fade == 0) return "";
+        return (MusicFadeIn ? $",afade=t=in:st=0:d={fade}" : "")
+            + (MusicFadeOut ? $",afade=t=out:st={seconds - fade}:d={fade}" : "");
+    }
 
     /// <summary>The music file when it is set and exists, else null.</summary>
     public string? ExistingMusic() => Music is { Length: > 0 } m && File.Exists(m) ? m : null;

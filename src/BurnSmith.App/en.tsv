@@ -1145,6 +1145,10 @@ Fin du titre	Title end
 Fond et musique	Background and music
 Fond sombre du pop-up BD-J	BD-J pop-up dark shade
 Fondu audio (s)	Audio fade (s)
+Fondu entrant	Fade in
+Fondu sortant	Fade out
+Répéter la musique	Repeat music
+Répéter la musique si elle finit avant la fin de la boucle du menu	Repeat music if it ends before the menu loop finishes
 Fondu entre les pages BD-J (ms, 0 = aucun)	BD-J page fade (ms, 0 = none)
 Galerie de boutons…	Button gallery…
 Galerie de fonds…	Background gallery…
@@ -1353,6 +1357,7 @@ Son de validation OK (télécommande)	Activation OK sound (remote)
 Boutons superposés sur « {0} » : {1} et {2}.	Overlapping buttons on "{0}": {1} and {2}.
 Norme DVD : maximum {0} boutons par page dépassé ({1}).	DVD standard: maximum {0} buttons per page exceeded ({1}).
 Bouton inatteignable à la télécommande sur « {0} » : {1}.	Unreachable button by remote on "{0}": {1}.
+Texte trop long sur « {0} » : {1}.	Text too long on “{0}”: {1}.
 Hors zone sûre TV (90 %) sur « {0} » : {1}.	Outside TV title-safe area (90%) on "{0}": {1}.
 Modifiez le titre, le fond, la musique et la présentation, ou cliquez un élément sur la page pour le déplacer et le régler (Suppr le retire, flèches : déplacement, Maj : pas fin).	Edit the title, background, music and layout, or click an element on the page to move and style it (Del removes, arrows move, Shift: fine step).
 fichier introuvable	file not found

@@ -10,10 +10,48 @@ using BurnSmith.Core.Menu;
 /// </summary>
 static class TemplateCheck
 {
-    public static int Run(string? picture, bool matrix = false, string? only = null)
+    public static int TextAudit(string? only) => MenuRenderer.Sta(() =>
+    {
+        var (usable, _) = TemplateCatalog.Scan();
+        usable.AddRange(Templates.Entries().Select(t => new TemplateCatalog.Found(t.Design, t.Thumbnail)));
+        int models = 0, count = 0, failures = 0;
+        foreach (var item in usable.Where(f => only == null || f.Design.Name.Contains(only, StringComparison.OrdinalIgnoreCase)))
+        {
+            models++;
+            var problems = new HashSet<string>();
+            foreach (var language in new[] { "fr", "en" })
+            {
+                var d = item.Design.Clone().Language(language);
+                var pop = MenuBuilder.PopupDesign(d);
+                foreach (var (_, content, _) in Basic(null))
+                {
+                    var pages = MenuBuilder.Build(d, content);
+                    var subs = content.SubtitleNames.Select((s, i) => (s, i + 1)).ToList();
+                    var popup = MenuBuilder.Popup(d, content, [(1, 9, content.AudioNames, subs)]);
+                    foreach (var page in pages.Concat(popup))
+                    foreach (var raw in page.Ops.Concat(page.Buttons.SelectMany(b => b.FocusTexts ?? [])))
+                    {
+                        var op = raw is StyledOp styled ? styled.Inner : raw;
+                        if (op is not (Text or Label)) continue;
+                        count++;
+                        if (MenuRenderer.FitsText(page.Id.StartsWith("pop") ? pop : d, op)) continue;
+                        var value = op is Text t ? t.Value : ((Label)op).Value;
+                        var box = op is Text txt ? txt.Rect : ((Label)op).Rect;
+                        problems.Add($"{language}/{page.Id} {box.W}x{box.H} {value}");
+                    }
+                }
+            }
+            if (problems.Count != 0) failures++;
+            Console.WriteLine($"{(problems.Count == 0 ? "OK" : "FAIL")} {item.Design.Category} | {item.Design.Name} {string.Join(" ; ", problems.Take(5))}");
+        }
+        Console.WriteLine($"{models} modèles, {count} textes, {failures} modèles à revoir");
+        return failures == 0 && models > 0 ? 0 : 1;
+    });
+
+    public static int Run(string? picture, bool matrix = false, string? only = null, bool french = false)
     {
         var (usable, skipped) = TemplateCatalog.Scan();
-        var designs = usable.Where(f => only == null || f.Design.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).Select(f => (f.Design, Composed: false)).ToList();
+        var designs = usable.Where(f => only == null || f.Design.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).Select(f => (Design: french ? f.Design.Clone().French() : f.Design, Composed: false)).ToList();
         if (matrix && only == null) designs.AddRange(ComposedDesigns().Select(d => (d, true)));
         var failed = 0;
         // the built-in and open-library templates are in git, so even a machine with no installed template has them: without them nothing, or little, would be checked

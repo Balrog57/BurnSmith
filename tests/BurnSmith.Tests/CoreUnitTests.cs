@@ -12,6 +12,38 @@ namespace BurnSmith.Tests;
 public sealed class CoreUnitTests
 {
     [Fact]
+    public void MusicEnvelopeKeepsLegacyDefaultsAndSeparatesFades()
+    {
+        var d = new MenuDesign { MusicFade = 3 };
+        Assert.True(d.RepeatMusic);
+        Assert.Equal(",afade=t=in:st=0:d=3,afade=t=out:st=7:d=3", d.MusicEnvelope(10));
+        d.MusicFadeIn = false;
+        Assert.Equal(",afade=t=out:st=3:d=2", d.MusicEnvelope(5));
+        d.MusicFadeOut = false;
+        Assert.Empty(d.MusicEnvelope(5));
+    }
+
+    [Fact]
+    public void FrenchPopupFitsInsideSafeWidthAndWarnsForImpossibleText()
+    {
+        MenuRenderer.Sta(() =>
+        {
+            var d = new MenuDesign().French();
+            d.PopupLayout.ButtonWidth = 520;
+            var content = new MenuContent(1, null, [null, null], Audio: ["Français", "English"]);
+            var page = MenuBuilder.Popup(d, content, [(1, 2, content.AudioNames, [("Français", 1)])])
+                .Single(p => p.Id == "pop1");
+            Assert.Equal(4, page.Buttons.Count);
+            Assert.All(page.Buttons, b => Assert.True(b.Rect.X >= 96 && b.Rect.X + b.Rect.W <= 1824));
+            Assert.Contains(page.Ops.OfType<Label>(), l => l.Value == "Menu principal");
+            Assert.All(page.Ops, op => Assert.True(MenuRenderer.FitsText(d, op)));
+            page.Ops.Add(new Label("Impossible à loger ici", new Box(200, 200, 12, 12), 36, true));
+            Assert.Contains(MenuValidator.Validate(d, page), issue => issue.Kind == "text");
+            return true;
+        });
+    }
+
+    [Fact]
     public void TimedStuffingIsDistinctFromRepeatedReplacementPackets()
     {
         var bytes = new byte[6144];
