@@ -157,6 +157,25 @@ public static partial class MenuBuilder
     public static List<MenuPage> Build(MenuDesign d, MenuContent c)
     {
         var pages = BuildCore(d, c);
+        // These supplied palettes put dark ink on dark artwork or red on red.
+        // Adjust only the stock root text, before user overrides and free elements.
+        if (d.TemplateDir != null && pages.FirstOrDefault(p => p.Id == "root") is { } root)
+        {
+            for (int i = 0; i < root.Ops.Count; i++)
+            {
+                if (root.Ops[i] is not Text { Stroke: null } t) continue;
+                root.Ops[i] = (d.Name, t.Color.ToLowerInvariant()) switch
+                {
+                    ("BlueFractal 4-3", "#800080") => t with { Color = "#EFCDFF" },
+                    ("RedSky 4-3", "#ff0000") => t with { Color = "#FFF4DD", Stroke = "#52180E", StrokeWidth = 2 },
+                    ("ChristmasL1 16-9" or "ChristmasL1 4-3", "#ff0000") =>
+                        t with { Color = "#AE0000", Stroke = "#FFFDE5", StrokeWidth = 3 },
+                    ("turbulence 16-9" or "turbulence 4-3", "#2c5974" or "#284d62") =>
+                        t with { Color = "#071A29", Stroke = "#D2E5EF", StrokeWidth = 1.5 },
+                    _ => t
+                };
+            }
+        }
         var pageIds = pages.Select(page => page.Id).ToHashSet();
         foreach (var custom in d.CustomPages)
         {
