@@ -128,6 +128,17 @@ public static partial class BluRay
             var start = audio[j].Index < shifts.Count ? shifts[audio[j].Index] : 0;
             // tsMuxeR starts each muxed soundtrack on the picture; keep the actual start of a late DD+ track after copy or conversion.
             if (audio[j].Codec == "eac3" && pidIndex < preparedAudioStarts.Count) start = (int)Math.Round(preparedAudioStarts[pidIndex] / 90.0);
+            if (!mvc && title.Start == 0 && title.Gaps.Count == 0 && !cutAudio && mode == "copy"
+                && audio[j] is { Codec: "ac3", File: null, SampleRate: 48000 }
+                && Path.GetExtension(title.Video).Equals(".mkv", StringComparison.OrdinalIgnoreCase))
+            {
+                var advance = Ac3PrerollTicks(title.Video, audio[j].Index);
+                if (advance != 0)
+                {
+                    residual[j] = -advance;
+                    log($"AC-3 {j + 1} : amorce Matroska de {advance} ticks à 90 kHz.");
+                }
+            }
             if (cutAudio && mode == "copy" && audio[j] is { Codec: "ac3", File: null })
             {
                 // tsMuxeR takes integer milliseconds. Retain the fraction on the 90 kHz PES clock.
@@ -171,10 +182,12 @@ public static partial class BluRay
         var muxedAudio = Mpls.Read(Path.Combine(dest, "BDMV", "PLAYLIST", $"{playlist:00000}.mpls")).Items[0].Audio;
         if (muxedAudio.Count != audio.Count)
             throw new InvalidDataException($"{title.DisplayName} : liste {playlist:00000}.mpls, {muxedAudio.Count} pistes audio multiplexées sur {audio.Count} demandées.");
+        if (endedLayers || residual.Count > 0)
+            UhdCutTiming.Finish(Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts"),
+                residual.ToDictionary(x => muxedAudio[x.Key].Pid, x => x.Value), endedLayers);
         if (job.Uhd)
         {
             var clip = Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts");
-            UhdCutTiming.Finish(clip, residual.ToDictionary(x => muxedAudio[x.Key].Pid, x => x.Value), endedLayers);
             using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
                 ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index,id,codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space", "-of", "json", clip]));
             var video = probe.RootElement.GetProperty("streams").EnumerateArray().FirstOrDefault();
@@ -369,6 +382,25 @@ public static partial class BluRay
         var root = probe.RootElement;
         return (int)Math.Round(90000 * (Start(root.GetProperty("format")) - Start(root.GetProperty("streams")[0])
             + title.Start - PictureIndex(title.Start, fps) / fps));
+    }
+
+    // MKV can signal encoder priming separately from the AC-3 bytes. M2TS needs
+    // an earlier PES instead. Only correct a negative first packet whose skip
+    // lands on zero within the Matroska millisecond rounding tolerance.
+    static int Ac3PrerollTicks(string path, int index)
+    {
+        using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
+            ["-v", "error", "-select_streams", $"a:{index}", "-read_intervals", "%+#1",
+             "-show_entries", "packet=pts_time:packet_side_data=skip_samples", "-of", "json", path]));
+        var packets = probe.RootElement.GetProperty("packets");
+        if (packets.GetArrayLength() == 0 || !packets[0].TryGetProperty("pts_time", out var pts)
+            || !double.TryParse(pts.GetString(), NumberStyles.Float, Inv, out var seconds) || seconds >= 0
+            || !packets[0].TryGetProperty("side_data_list", out var data)) return 0;
+        foreach (var item in data.EnumerateArray())
+            if (item.TryGetProperty("skip_samples", out var skip) && skip.TryGetInt32(out int samples)
+                && samples is > 0 and < 1536 && Math.Abs(seconds + samples / 48000d) <= 0.0005)
+                return (int)Math.Round(samples * 90000d / 48000);
+        return 0;
     }
 
     static List<int> PreparedAudioStarts(string prepared)

@@ -81,6 +81,11 @@ jobs:
         run: dotnet test tests/BurnSmith.Tests/BurnSmith.Tests.csproj -c Release --no-build
 
       # one check a step: a pwsh step reports only the exit code of its last command
+      - name: Strict Blu-ray preservation and AC-3 priming
+        run: |
+          $env:PATH = "$PWD/tools/ffmpeg;$env:PATH"
+          python tests/check_strict.py ./src/BurnSmith.Cli/bin/Release/net10.0-windows/BurnSmith.Cli.exe
+
       - name: check-update
         run: ./src/BurnSmith.Cli/bin/Release/net10.0-windows/BurnSmith.Cli.exe check-update
 
