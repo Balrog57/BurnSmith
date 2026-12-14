@@ -1,16 +1,16 @@
 namespace BurnSmith.Core;
 
 /// <summary>Check the actual UHD transport stream, including cached encodes, in presentation order.</summary>
-internal sealed class DynamicHdrCheck(string hdr, int expected, double fps, int baseIndex, int enhancementIndex)
+internal sealed class DynamicHdrCheck(string hdr, int expected, double fps, int baseIndex, int enhancementIndex, bool requirePts = false)
 {
     int pictures, records;
     long? first;
     bool missingBasePts, missingLayerPts;
     string? failure;
 
-    public static void Verify(string clip, string hdr, int expected, double fps, int baseIndex, int enhancementIndex)
+    public static void Verify(string clip, string hdr, int expected, double fps, int baseIndex, int enhancementIndex, bool requirePts = false)
     {
-        var check = new DynamicHdrCheck(hdr, expected, fps, baseIndex, enhancementIndex);
+        var check = new DynamicHdrCheck(hdr, expected, fps, baseIndex, enhancementIndex, requirePts);
         // Keep only counters, not a feature-length dump of FFprobe's side data.
         Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-err_detect", "explode", "-select_streams", "v",
             "-show_entries", "frame=stream_index,pts,pkt_pos:frame_side_data=side_data_type", "-of", "compact", clip],
@@ -50,7 +50,7 @@ internal sealed class DynamicHdrCheck(string hdr, int expected, double fps, int 
             // FFprobe can flush one last access unit per layer without a packet position
             // or PTS. It is still a decoded picture and must have its metadata.
             ref bool missing = ref (isBase ? ref missingBasePts : ref missingLayerPts);
-            if (index == 0 || index < expected - 16 || missing || fields[2] != "pts=N/A"
+            if (requirePts || index == 0 || index < expected - 16 || missing || fields[2] != "pts=N/A"
                 || fields.Length < 4 || fields[3] != "pkt_pos=N/A")
                 failure = $"horodatage absent à l’image {index + 1} de la piste {stream}";
             missing = true;

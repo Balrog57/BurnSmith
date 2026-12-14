@@ -168,7 +168,59 @@ def build(label, source, *args):
         ).returncode
 
 
-inputs = [Path("complete.ts"), Path("short.ts")]
+# AC-3 encodes in 1536-sample blocks and starts 256 samples before the TS video.
+# Neither offset is an integral number of milliseconds at this cut.
+run(
+    "ffmpeg",
+    "-v",
+    "error",
+    "-i",
+    "complete.ts",
+    "-f",
+    "lavfi",
+    "-i",
+    "anoisesrc=sample_rate=48000:duration=13.875:seed=1284:amplitude=0.1",
+    "-map",
+    "0:v",
+    "-map",
+    "1:a",
+    "-c:v",
+    "copy",
+    "-ac",
+    "2",
+    "-c:a",
+    "ac3",
+    "-b:a",
+    "448k",
+    "-muxdelay",
+    "0",
+    "-f",
+    "mpegts",
+    "sound.ts",
+)
+
+
+def packets(path, track):
+    return json.loads(
+        run(
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            track,
+            "-show_packets",
+            "-show_data_hash",
+            "sha256",
+            "-show_entries",
+            "packet=pts,data_hash",
+            "-of",
+            "json",
+            path,
+        )
+    )["packets"]
+
+
+inputs = [Path("sound.ts"), Path("short.ts")]
 before = list(map(sha, inputs))
 full = read(inputs[0], "input", 0)
 short = read(inputs[1], "missing", 0)
@@ -180,7 +232,7 @@ Path("disc/BDMV").mkdir(parents=True)
 marker = Path("disc/BDMV/previous.txt")
 marker.write_text("disposable")
 check(
-    build("positive", "complete.ts", "--trim", "0.5-3.5") == 0 and not marker.exists(),
+    build("positive", "sound.ts", "--trim", "0.5-3.5") == 0 and not marker.exists(),
     "replacement",
 )
 out = read("disc/BDMV/STREAM/00001.m2ts", "final", 1)
@@ -193,6 +245,20 @@ check(
     [x["vdr_dm_data"] for x in src_data] == [x["vdr_dm_data"] for x in dst_data],
     "Dolby display management payload",
 )
+clip = "disc/BDMV/STREAM/00001.m2ts"
+base_pts = sorted(p["pts"] for p in packets(clip, "v:0"))
+el_pts = sorted(p["pts"] for p in packets(clip, "v:1"))
+check(
+    base_pts == el_pts == [base_pts[0] + 3750 * i for i in range(72)],
+    "explicit PTS on both layers, including image 81",
+)
+source_audio = packets(inputs[0], "a:0")
+cut_audio = packets(clip, "a:0")
+video_origin = min(p["pts"] for p in packets(inputs[0], "v:0") if "pts" in p)
+check(len(cut_audio) == 94, "AC-3 packet count")
+for a, b in zip(source_audio[16:110], cut_audio, strict=True):
+    check(a["data_hash"] == b["data_hash"], "AC-3 data")
+    check(a["pts"] - video_origin - 45000 == b["pts"] - base_pts[0], "AC-3 phase")
 prior = tree()
 for label, options in [("negative", []), ("negative-cut", ["--trim", "0.5-3.5"])]:
     check(build(label, "short.ts", *options) != 0, "unexpected acceptance")

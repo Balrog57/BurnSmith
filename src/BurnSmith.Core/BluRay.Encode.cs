@@ -62,7 +62,13 @@ public static partial class BluRay
         var shifts = new List<int>(); // by audio track: how many ms it starts before (-) or after the picture in the source
         var copyEac3 = job.Encode?.CopyEac3 != false;
         var normalize = job.Encode?.NormalizeAudio == true;
-        var preparedAudioStarts = !mvc && audio.Any(a => a.Codec == "eac3")
+        var indexedCut = job.Uhd && src.Hdr is "Dolby Vision" or "HDR10+" && !CopiesVideo(job, title, src, kbps)
+            && (title.Start > 0 || title.End != null) && Math.Abs(src.Fps - Value(DiscRate(Fps(job, src), h).Ffmpeg)) < 1e-9;
+        var endedLayers = indexedCut && src.Hdr == "Dolby Vision";
+        var cutAudio = indexedCut && title.Gaps.Count == 0 && audio.Any(a => a.Codec == "ac3" && a.File == null);
+        var origin = cutAudio ? CutOriginTicks(title, src.Fps) : 0;
+        var residual = new Dictionary<int, int>();
+        var preparedAudioStarts = !mvc && (cutAudio || audio.Any(a => a.Codec == "eac3"))
             ? PreparedAudioStarts(prepared) : [];
         if (mvc)
         {
@@ -94,7 +100,15 @@ public static partial class BluRay
         {
             // a copied MPEG-2 (an early Blu-ray's film) stays MPEG-2: a Blu-ray carries it as well as H.264
             var mpeg2 = !job.Uhd && src.PlayerReadyMpeg2 && CopiesVideo(job, title, src, kbps);
-            lines.Add($"{(job.Uhd ? "V_MPEGH/ISO/HEVC" : mpeg2 ? "V_MPEG-2" : "V_MPEG4/ISO/AVC")}, \"{prepared}\", {(job.Uhd || mpeg2 ? "" : "insertSEI, contSPS, ")}fps={fps}, track=256");
+            if (endedLayers)
+            {
+                var raw = Path.ChangeExtension(prepared, ".bl.hevc");
+                Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-i", prepared, "-map", "0:v:0", "-c", "copy", "-f", "hevc", raw]);
+                UhdCutTiming.EndLayer(raw);
+                UhdCutTiming.EndLayer(Path.ChangeExtension(prepared, ".rpu.el.hevc"));
+                lines.Add($"V_MPEGH/ISO/HEVC, \"{raw}\", fps={fps}");
+            }
+            else lines.Add($"{(job.Uhd ? "V_MPEGH/ISO/HEVC" : mpeg2 ? "V_MPEG-2" : "V_MPEG4/ISO/AVC")}, \"{prepared}\", {(job.Uhd || mpeg2 ? "" : "insertSEI, contSPS, ")}fps={fps}, track=256");
             if (mpeg2) log($"{title.DisplayName}: MPEG-2 copied as it is");
             // a re-encoded Dolby Vision title: its metadata on an enhancement layer made to match the new base (profile 7 MEL)
             var el = Path.ChangeExtension(prepared, ".rpu.el.hevc");
@@ -113,7 +127,15 @@ public static partial class BluRay
             if (inTs) tsTrack++;
             var start = audio[j].Index < shifts.Count ? shifts[audio[j].Index] : 0;
             // tsMuxeR starts each muxed soundtrack on the picture; keep the actual start of a late DD+ track after copy or conversion.
-            if (audio[j].Codec == "eac3" && pidIndex < preparedAudioStarts.Count) start = preparedAudioStarts[pidIndex];
+            if (audio[j].Codec == "eac3" && pidIndex < preparedAudioStarts.Count) start = (int)Math.Round(preparedAudioStarts[pidIndex] / 90.0);
+            if (cutAudio && mode == "copy" && audio[j] is { Codec: "ac3", File: null })
+            {
+                // tsMuxeR takes integer milliseconds. Retain the fraction on the 90 kHz PES clock.
+                var ticks = preparedAudioStarts[pidIndex] + origin;
+                start = ticks / 90;
+                if (ticks % 90 != 0) residual[j] = ticks % 90;
+                log($"AC-3 {j + 1} : décalage après coupe {ticks} ticks à 90 kHz.");
+            }
             if (mode == "copy" && audio[j] is { Codec: "eac3", DiscEac3: false } && title.Gaps.Count > 0)
                 start -= (int)Math.Round(1000 * title.Gaps.Sum(g => Math.Clamp(start / 1000.0 - g.From, 0, g.To - g.From)));
             var shift = start + (int)Math.Round((title.AudioDelay?.GetValueOrDefault(audio[j].Index) ?? 0) * 1000);
@@ -152,6 +174,7 @@ public static partial class BluRay
         if (job.Uhd)
         {
             var clip = Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts");
+            UhdCutTiming.Finish(clip, residual.ToDictionary(x => muxedAudio[x.Key].Pid, x => x.Value), endedLayers);
             using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
                 ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index,id,codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space", "-of", "json", clip]));
             var video = probe.RootElement.GetProperty("streams").EnumerateArray().FirstOrDefault();
@@ -175,7 +198,7 @@ public static partial class BluRay
                     (layers.Length != 2 || layers[1].GetProperty("id").GetString() != "0x1015"))
                     throw new InvalidDataException($"{src.Hdr} : pistes vidéo UHD absentes ou incorrectes.");
                 DynamicHdrCheck.Verify(clip, src.Hdr, expected, rate, video.GetProperty("index").GetInt32(),
-                    layers.Length > 1 ? layers[1].GetProperty("index").GetInt32() : -1);
+                    layers.Length > 1 ? layers[1].GetProperty("index").GetInt32() : -1, requirePts: endedLayers);
                 log($"{title.DisplayName} : {src.Hdr} vérifié après multiplexage sur {expected} images.");
             }
         }
@@ -336,6 +359,18 @@ public static partial class BluRay
         "dts" => "A_DTS", _ => "A_AC3",
     };
 
+    // Input -ss is relative to the container start. The indexed video trim starts at a picture boundary.
+    static int CutOriginTicks(DiscTitle title, double fps)
+    {
+        using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
+            ["-v", "error", "-select_streams", "v:0", "-show_entries", "format=start_time:stream=start_time", "-of", "json", title.Video]));
+        static double Start(JsonElement element) => element.TryGetProperty("start_time", out var value)
+            && double.TryParse(value.GetString(), NumberStyles.Float, Inv, out var time) ? time : 0;
+        var root = probe.RootElement;
+        return (int)Math.Round(90000 * (Start(root.GetProperty("format")) - Start(root.GetProperty("streams")[0])
+            + title.Start - PictureIndex(title.Start, fps) / fps));
+    }
+
     static List<int> PreparedAudioStarts(string prepared)
     {
         // Probe past the opening logos even if a soundtrack first starts during the film.
@@ -346,7 +381,7 @@ public static partial class BluRay
             stream.TryGetProperty("start_time", out var time) && double.TryParse(time.GetString(), NumberStyles.Float, Inv, out var seconds) ? seconds : null;
         var video = Start(streams.First(s => s.GetProperty("codec_type").GetString() == "video")) ?? 0;
         return [.. streams.Where(s => s.GetProperty("codec_type").GetString() == "audio")
-            .Select(s => (int)Math.Round(((Start(s) ?? video) - video) * 1000))];
+            .Select(s => (int)Math.Round(((Start(s) ?? video) - video) * 90000))];
     }
 
     /// <summary>The codec on disc. The lossless setting chooses the fallback for tracks that need conversion.</summary>
