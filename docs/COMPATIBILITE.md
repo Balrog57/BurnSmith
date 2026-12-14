@@ -2,6 +2,8 @@
 
 Les résultats concernent les supports, lecteurs et parcours indiqués. Les essais sur ISO vérifient le décodage ou la navigation dans le lecteur logiciel indiqué. La relecture ImgBurn vérifie que le support correspond à l’image.
 
+[Qualification logicielle de la 1.0.44 et essais restant à faire](QUALIFICATION-1.0.44.md)
+
 ## Essais sur platine
 
 | Référence | Version | Support et lecteur | Image et menu | Résultat observé |
@@ -43,7 +45,7 @@ La version de travail intégrée à BurnSmith 1.0.42 a produit 16 ISO courtes qu
 | Dolby Digital Plus Atmos | *Bright* | 460 paquets VO E-AC-3 identiques après conversion de la vidéo en H.264. La piste reste indépendante. La lecture de cette forme sur platine reste à qualifier. |
 | Menu natif HDMV | Menu animé, WAV d’origine et pop-up | Boucle de 5 s avec AC-3 stéréo à 48 kHz. VLC a lancé la boucle trois fois. Libbluray a ouvert le pop-up pendant le titre, fermé le bandeau avec « Reprendre » et exécuté « Menu principal ». |
 
-Un flux Dolby Vision 8.1 à couche unique peut être copié avec sa base HDR10 vérifiée. La copie d’*Avatar* garde aussi ses 370 entrées HDR10+ et écarte les RPU. Sur la conversion de ce même extrait, BurnSmith privilégie le Dolby Vision 7 MEL et le HDR10+ disparaît. Pour un extrait plus long de *Blade Runner 2049*, BurnSmith a signalé 328 RPU pour 333 images à traiter et produit un disque HDR10. `check-disc` valide aussi ce disque. Le journal de fabrication et les métadonnées relues restent nécessaires pour connaître le format livré.
+Pour un flux Dolby Vision 8.1 à couche unique, la conservation de la seule base HDR10 vérifiée retire les RPU. Depuis la 1.0.44, ce traitement est classé comme conversion et nécessite un accord explicite. La copie d’*Avatar* garde aussi ses 370 entrées HDR10+ et écarte les RPU. Sur la conversion de ce même extrait, BurnSmith privilégie le Dolby Vision 7 MEL et le HDR10+ disparaît. Pour un extrait plus long de *Blade Runner 2049*, BurnSmith a signalé 328 RPU pour 333 images à traiter et produit un disque HDR10. `check-disc` valide aussi ce disque. Le journal de fabrication et les métadonnées relues restent nécessaires pour connaître le format livré.
 
 ### Références techniques
 

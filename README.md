@@ -4,7 +4,9 @@
 
 **Créateur de disques Blu-ray, Blu-ray 4K et DVD avec menus, pour Windows. Libre et gratuit.**
 
-Glissez vos vidéos, choisissez un menu parmi **145 modèles** (ou dessinez le vôtre), cliquez sur *Démarrer* : vous obtenez un dossier de disque, une image ISO, ou le disque gravé.
+Glissez vos vidéos, choisissez un modèle de menu ou dessinez le vôtre. Avant de créer le dossier, l’ISO ou le disque, vérifiez la décision pour chaque piste. Toute conversion requiert votre accord.
+
+[Résultats et protocole de qualification de la version 1.0.44](docs/QUALIFICATION-1.0.44.md) · [Compatibilité matérielle](docs/COMPATIBILITE.md)
 
 > La lecture sur platine a été vérifiée avec un DVD-R, ainsi qu’avec plusieurs BD-RE sur Panasonic. La [matrice de compatibilité](docs/COMPATIBILITE.md) détaille les formats, menus et pistes effectivement essayés.
 
