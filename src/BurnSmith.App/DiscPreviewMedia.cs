@@ -15,7 +15,8 @@ internal static class DiscPreviewMedia
     static readonly WaveFormat Stereo = new(48000, 16, 2);
 
     internal sealed record Video(string File, double Start, string Hdr, bool Loop = false);
-    internal sealed record Audio(string File, double Start, int Index, string Filter, bool Loop = false);
+    internal sealed record Audio(string File, double Start, int Index, string Filter, bool Loop = false,
+        IReadOnlyList<TitleAudioTimeline.Span>? Spans = null);
 
     internal static async Task Play(Video? video, Audio? audio, double duration, Action<BitmapSource, double, bool> frame,
         Action<string> audioError, CancellationToken token)
@@ -23,10 +24,7 @@ internal static class DiscPreviewMedia
         using var picture = video == null ? null : Start(Input(video.File, video.Start, video.Loop),
             ["-map", "0:v:0", "-an", "-vf", PictureFilter(video.Hdr), "-c:v", "rawvideo", "-threads", "1",
              "-pix_fmt", "bgr24", "-f", "rawvideo", "pipe:1"], duration, token);
-        using var sound = audio == null ? null : Start(Input(audio.File, audio.Start, audio.Loop),
-            ["-map", $"0:a:{audio.Index}", "-vn", "-af",
-             string.Join(",", new[] { "aresample=48000:async=1:first_pts=0", audio.Filter, "apad" }.Where(f => f.Length > 0)),
-             "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"], duration, token);
+        using var sound = audio == null ? null : StartSound(audio, duration, token);
         using var device = sound == null ? null : new WaveOut { BufferMilliseconds = 60 };
         var image = picture == null ? null : new WriteableBitmap(Width, Height, 96, 96, PixelFormats.Bgr24, null);
         var bytes = picture == null ? [] : new byte[Width * Height * 3];
@@ -88,6 +86,43 @@ internal static class DiscPreviewMedia
             sound?.Stop(); // release any blocking read before WaveOut is disposed
             picture?.Stop();
         }
+    }
+
+    static Decoder StartSound(Audio audio, double duration, CancellationToken token)
+    {
+        const string resample = "aresample=48000:async=1:first_pts=0";
+        string[] output = ["-vn", "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"];
+        if (audio.Spans == null) // An unshifted title or the separate menu soundtrack.
+            return Start(Input(audio.File, audio.Start, audio.Loop),
+                ["-map", $"0:a:{audio.Index}", "-af",
+                 string.Join(",", new[] { resample, audio.Filter, "apad" }.Where(f => f.Length > 0)), .. output], duration, token);
+
+        var inputs = new List<string> { "-filter_complex_threads", "1" };
+        var parts = new List<string>();
+        double elapsed = 0;
+        long samples = 0;
+        int source = 0;
+        foreach (var span in audio.Spans)
+        {
+            elapsed += span.Duration;
+            long next = (long)Math.Round(elapsed * Stereo.SampleRate);
+            long count = next - samples;
+            if (count <= 0) continue;
+            samples = next;
+            var filter = "anullsrc=r=48000:cl=stereo";
+            if (span.SourceStart is { } start)
+            {
+                inputs.AddRange(Input(audio.File, start, false));
+                // Decode only the retained pieces needed for this video segment, not the intervening gaps.
+                filter = $"[{source++}:a:{audio.Index}]{resample},aformat=sample_fmts=fltp:channel_layouts=stereo,apad";
+            }
+            parts.Add($"{filter},atrim=end_sample={count},asetpts=N/SR/TB[a{parts.Count}]");
+        }
+        if (parts.Count == 0) parts.Add("anullsrc=r=48000:cl=stereo,atrim=end_sample=1[a0]");
+        var labels = string.Concat(Enumerable.Range(0, parts.Count).Select(i => $"[a{i}]"));
+        var join = parts.Count == 1 ? "anull" : $"concat=n={parts.Count}:v=0:a=1";
+        parts.Add($"{labels}{join}{(audio.Filter.Length == 0 ? "" : "," + audio.Filter)}[sound]");
+        return Start([.. inputs], ["-filter_complex", string.Join(";", parts), "-map", "[sound]", .. output], duration, token);
     }
 
     static string PictureFilter(string hdr)
