@@ -29,6 +29,11 @@ public sealed partial class InstalledTemplate
             if (box.W > 0 && box.H > 0)
             {
                 var width = Math.Min(box.W, safe.W);
+                // Preserve the anchored edge when only the unused end of a text box is outside.
+                var right = box.X + box.W;
+                var safeRight = safe.X + safe.W;
+                if (title.Align == "right" && box.X < safe.X && right - safe.X >= width / 2 && right <= safeRight)
+                    width = right - safe.X;
                 var height = Math.Min(box.H, safe.H);
                 box = new Box(Math.Clamp(box.X, safe.X, safe.X + safe.W - width),
                     Math.Clamp(box.Y, safe.Y, safe.Y + safe.H - height), width, height);
