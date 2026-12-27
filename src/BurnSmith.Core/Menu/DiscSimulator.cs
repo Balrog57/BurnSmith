@@ -9,6 +9,9 @@ public sealed class DiscSimulator
 {
     readonly Dictionary<string, MenuPage> pages;
     readonly string startPage;
+    readonly Queue<PlaybackRoute.Step> sequence = new();
+    (string Page,string Button)? origin;
+    bool runningSequence;
     readonly PlaybackOptions playback;
     readonly string mode;
     readonly int mainCount;
@@ -42,6 +45,9 @@ public sealed class DiscSimulator
     public string StartDisc()
     {
         Log.Clear();
+        sequence.Clear();
+        runningSequence = false;
+        origin = null;
         PopupOpen = false;
         PlayingTitle = null;
         if (hasIntro) Add("Lecture de la vidéo d'introduction.");
@@ -68,6 +74,8 @@ public sealed class DiscSimulator
         {
             case "Start": return StartDisc();
             case "Menu":
+                runningSequence = false;
+                sequence.Clear();
                 if (PlayingTitle is { } t && playback.RememberPosition) ResumePoint = (t, Math.Max(1, PlayingChapter));
                 PopupOpen = false;
                 PlayingTitle = null;
@@ -109,6 +117,16 @@ public sealed class DiscSimulator
         var btn = page.Buttons.FirstOrDefault(b => b.Id == FocusedButtonId) ?? page.Buttons.FirstOrDefault();
         if (btn == null) return Add($"[{mode}] Page « {CurrentPageId} » sans bouton.");
         var a = btn.Action;
+        if (btn.PlayAudio is int audio) SetAudio(audio);
+        if (btn.PlaySubtitle is int sub) SetSub(sub);
+        if (a.Kind is "play" or "chapter" or "playall") origin=(page.Id,btn.Id);
+        if (btn.Sequence is {Length:>0} route)
+        {
+            sequence.Clear();
+            foreach (var step in PlaybackRoute.Steps(route)) sequence.Enqueue(step);
+            runningSequence=true;
+            return AdvanceSequence();
+        }
         return a.Kind switch
         {
             "page" => OpenPage(a.Page ?? startPage, log: true),
@@ -164,11 +182,25 @@ public sealed class DiscSimulator
         return Add(PlayingTitle != null ? $"[{mode}] Reprise du titre {PlayingTitle}." : $"[{mode}] Aucune lecture en cours.");
     }
 
+    string AdvanceSequence()
+    {
+        if (sequence.TryDequeue(out var step)) return StartTitle(step.Title,Math.Max(1,step.Chapter));
+        runningSequence=false;
+        PlayingTitle=null;
+        if (origin is {} from)
+        {
+            OpenPage(from.Page,false);
+            FocusedButtonId=from.Button;
+        }
+        return Add($"[{mode}] Fin de séquence → {CurrentPageId}/{FocusedButtonId}.");
+    }
+
     string OnTitleEnd()
     {
         if (PlayingTitle is not { } title) return Add($"[{mode}] Fin de titre : aucune lecture en cours.");
         PopupOpen = false;
         ResumePoint = null;
+        if (runningSequence) return AdvanceSequence();
         if (endActions.TryGetValue(title, out var action))
         {
             if (action == "repeat") return StartTitle(title, 1, ChainPlaying);

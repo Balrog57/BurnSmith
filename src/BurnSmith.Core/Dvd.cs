@@ -64,6 +64,7 @@ public static class Dvd
         var items = sources.Zip(job.Titles, (s, t) => (Src: s, Title: t)).ToList();
         var introSource = intro?.Cut(BluRay.Probe(intro.Video));
         if (introSource != null) items.Add((introSource, intro!)); // it takes room on the disc too
+        PlaybackRoute.Validate(job.Menu,false,[],[],[],true);
         Preflight.FromSources("dvd", [.. items.Select(i => i.Title)], job.Encode ?? new(), job.CapacityGB,
             job.Menu, [.. items.Select(i => i.Src)]).RequireReady();
         var pal = job.Encode?.DvdPal ?? (Math.Abs(sources[0].Fps - 25) < 0.5 || Math.Abs(sources[0].Fps - 50) < 0.5); // chosen, else the disc follows its first video
@@ -154,6 +155,12 @@ public static class Dvd
         var ntscFilm = !pal && src.Fps < 25;
         var rate = pal ? "fps=25" : ntscFilm ? "fps=24000/1001,telecine=pattern=23,setfield=tff" : "fps=30000/1001"; // film: real 3:2 pulldown, top field first (ffmpeg 9 removed -top; without this the file says bottom first)
         // -ss / -t before -i cut the input itself: the video, the sound and the subtitle files written below all start and stop together
+        var chapters = title.ChapterList(src.Duration, job.ChapterMinutes);
+        if (chapters.Count > 99) // a DVD title takes 99 chapters (one-byte counts wrap at 256): spread over the whole film, the menu's scenes follow
+        {
+            log($"warning: {title.DisplayName}: {chapters.Count} chapters, a DVD title takes 99: 99 kept, spread over the whole video");
+            chapters = [.. Enumerable.Range(0, 99).Select(i => chapters[i * chapters.Count / 99])];
+        }
         var args = new List<string> { "-y", "-v", "warning" };
         if (title.Start > 0) args.AddRange(["-ss", title.Start.ToString(Inv)]);
         var span = src.Duration + title.GapLength; // the part read: from the first clip's start to the last one's end
@@ -165,13 +172,14 @@ public static class Dvd
         var fit = $"{src.HalfStereo}scale=trunc(iw*sar/2)*2:ih,setsar=1,scale={(wide ? 1024 : 768)}:576:force_original_aspect_ratio=decrease,pad={(wide ? 1024 : 768)}:576:(ow-iw)/2:(oh-ih)/2,scale={w}:{h}:in_color_matrix={(src.Height >= 720 || src.Hdr != "SDR" ? "bt709" : "bt601")}:out_color_matrix=bt601,setsar={sar},{rate}"; // a player decodes a DVD as BT.601
         var plain = title.Effects is null or { IsEmpty: true }; // effects are placed in the source's pixels: with some, the picture keeps its size until they are drawn
         var autoDeint = src.Interlaced && (title.Effects?.Deinterlace ?? "auto") == "auto" ? "bwdif=mode=0:parity=auto:deint=1" : "";
-        var sdr = plain ? BluRay.ToSdr(src.Hdr, src.Width, src.Height, wide ? 1024 : 768) : BluRay.ToSdr(src.Hdr);
+        var sdr = plain ? BluRay.ToSdr(src.Hdr, src.Width, src.Height, wide ? 1024 : 768, src.MaxCll) : BluRay.ToSdr(src.Hdr, maxCll: src.MaxCll);
         var first = string.Join(",", new[] { autoDeint, sdr }.Where(f => f.Length > 0));
         var vf = (title.Effects ?? new()).Vf(src.Width, src.Height, title.Start, fit, first); // a DVD has no HDR
         if (title.GapFilter(false) is { Length: > 0 } dropV) vf += "," + dropV;
         string Af(int track) => string.Join(",", new[] { title.AudioDelayFilter(track), title.GapFilter(true), title.Volume != 100 ? $"volume={(title.Volume / 100.0).ToString("0.###", Inv)}" : "", title.AudioVolumeFilter(track), job.Encode?.NormalizeAudio == true ? "loudnorm=I=-16:TP=-1.5:LRA=11" : "" }.Where(f => f.Length > 0));
         args.AddRange(["-vf", vf,
             "-target", pal ? "pal-dvd" : "ntsc-dvd", "-aspect", wide ? "16:9" : "4:3", "-b:v", $"{videoBps / 1000}k"]);
+        DiscTiming.ForceChapters(args, chapters);
         if (audio.Count == 0) args.Add("-an");
         for (var j = 0; j < audio.Count; j++)
         {
@@ -208,7 +216,7 @@ public static class Dvd
             var withSubs = Path.Combine(work, $"movie{number}_sub.mpg");
             try
             {
-                AddSubtitles(movie, withSubs, subs, src.Duration, pal, wide, work, log, job.Subtitles);
+                AddSubtitles(movie, withSubs, subs, src.Duration, pal, wide, work, log, chapters, job.Subtitles);
                 movie = withSubs;
                 carried = subs.Select(s => s.Track).ToList();
             }
@@ -217,12 +225,6 @@ public static class Dvd
                 log("subtitles dropped: " + e.Message.Split('\n')[0]);
             }
         }
-        var chapters = title.ChapterList(src.Duration, job.ChapterMinutes);
-        if (chapters.Count > 99) // a DVD title takes 99 chapters (one-byte counts wrap at 256): spread over the whole film, the menu's scenes follow
-        {
-            log($"warning: {title.DisplayName}: {chapters.Count} chapters, a DVD title takes 99: 99 kept, spread over the whole video");
-            chapters = [.. Enumerable.Range(0, 99).Select(i => chapters[i * chapters.Count / 99])];
-        }
         return new Movie(movie, audio, carried, chapters, title.DefaultSubtitleNumber(carried));
     }
 
@@ -230,7 +232,7 @@ public static class Dvd
     /// One ffmpeg pass that adds a subtitle stream per entry, in order (0x20, 0x21...): each track's cues drawn by <see cref="DvdSubtitles"/> into
     /// subpictures, written as VobSub, copied into the movie. Its timestamps are kept (-copyts), the cues being moved by the movie's first one.
     /// </summary>
-    static void AddSubtitles(string movie, string output, List<(SubtitleTrack Track, string File)> subs, double seconds, bool pal, bool wide, string work, Action<string> log, SubtitleStyle? style = null)
+    static void AddSubtitles(string movie, string output, List<(SubtitleTrack Track, string File)> subs, double seconds, bool pal, bool wide, string work, Action<string> log, List<double> chapters, SubtitleStyle? style = null)
     {
         log("subtitles: render + mux");
         var name = Path.GetFileNameWithoutExtension(movie);
@@ -248,7 +250,7 @@ public static class Dvd
                 pictures.Add(new Spu.Picture(at, at + 0.08, new byte[4], 2, 2));
             }
             var idx = Path.Combine(work, $"{name}_s{k + 1}.idx");
-            Spu.WriteVobSub(idx, pictures, 720, h, Languages.Iso1(subs[k].Track.Lang), DvdSubtitles.Colors(style), [0, 1, 2, 3], [0, 15, 15, 15], false, start);
+            Spu.WriteVobSub(idx, DiscTiming.RepeatAtChapters(pictures, chapters), 720, h, Languages.Iso1(subs[k].Track.Lang), DvdSubtitles.Colors(style), [0, 1, 2, 3], [0, 15, 15, 15], false, start);
             args.AddRange(["-i", idx]);
         }
         args.AddRange(["-map", "0:v", "-map", "0:a?"]);

@@ -82,7 +82,36 @@ public static partial class MenuRenderer
         return ms.ToArray();
     }
 
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource> Images = new(); // frozen, so shared by every render thread
+    // Frozen images can be shared across STAs. Decode outside the lock, including nested backdrop loads.
+    sealed class PictureCache
+    {
+        const long Budget=128L*1024*1024;
+        readonly Dictionary<string,ImageSource> images=new();
+        readonly Queue<(string Key,long Cost)> order=new();
+        long bytes;
+        public ImageSource GetOrAdd(string key,Func<string,ImageSource> load)
+        {
+            lock(images) if (images.TryGetValue(key,out var hit)) return hit;
+            var image=load(key);
+            var cost=image is BitmapSource bmp ? 4L*bmp.PixelWidth*bmp.PixelHeight : 65536L;
+            if (cost>Budget) return image;
+            lock(images)
+            {
+                if (images.TryGetValue(key,out var hit)) return hit;
+                while (order.Count>=256 || bytes+cost>Budget)
+                {
+                    var oldest=order.Dequeue();
+                    images.Remove(oldest.Key);
+                    bytes-=oldest.Cost;
+                }
+                images.Add(key,image);
+                order.Enqueue((key,cost));
+                bytes+=cost;
+                return image;
+            }
+        }
+    }
+    static readonly PictureCache Images = new();
 
     public static bool IsSvg(string path) => path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) || IsSvgText(path);
 
@@ -477,6 +506,7 @@ public static partial class MenuRenderer
         var m = MenuBuilder.FocusMargin;
         var box = b.Rect.Inflate(m);
         var whole = FocusBox(b);
+        var ink = b.GroupInk ?? d.SelectionInk;
         var style = label == null ? "box" : d.HighlightStyle;
         return Encode(new PngBitmapEncoder(), whole.W, whole.H, dc =>
         {
@@ -498,14 +528,14 @@ public static partial class MenuRenderer
             switch (style)
             {
                 case "underline": // a bar under the button, as an underline
-                    dc.DrawRectangle(new SolidColorBrush(Col(d.SelectionInk, Math.Max(0.15, d.SelectionOpacity / 100.0))), null, new Rect(m, box.H - 12, b.Rect.W, 8));
+                    dc.DrawRectangle(new SolidColorBrush(Col(ink, Math.Max(0.15, d.SelectionOpacity / 100.0))), null, new Rect(m, box.H - 12, b.Rect.W, 8));
                     break;
                 case "textcolor": // no frame: the label is redrawn in the accent colour (the text-colour style)
-                    DrawLabel(dc, d, (written ?? new Label(label!, b.Rect, Math.Clamp(b.Rect.H / 3, 20, 54), true)) with { Rect = new Box(m, m, b.Rect.W, b.Rect.H) }, Col(d.SelectionInk));
+                    DrawLabel(dc, d, (written ?? new Label(label!, b.Rect, Math.Clamp(b.Rect.H / 3, 20, 54), true)) with { Rect = new Box(m, m, b.Rect.W, b.Rect.H) }, Col(ink));
                     break;
                 default: // "box": the accent frame BurnSmith has always drawn; around a picture (no label) a bare frame, as DVDFab and Yuhan do, or the fill hides the thumbnail
-                    var pen = new Pen(new SolidColorBrush(Col(d.SelectionInk)), 6);
-                    var fill = label == null ? null : new SolidColorBrush(Col(d.SelectionInk, Math.Clamp(d.SelectionOpacity, 0, 100) / 100.0));
+                    var pen = new Pen(new SolidColorBrush(Col(ink)), 6);
+                    var fill = label == null ? null : new SolidColorBrush(Col(ink, Math.Clamp(d.SelectionOpacity, 0, 100) / 100.0));
                     dc.DrawRoundedRectangle(fill, pen, new Rect(3, 3, box.W - 6, box.H - 6), 22, 22);
                     break;
             }
@@ -810,15 +840,16 @@ public static partial class MenuRenderer
     }
 
     /// <summary>Renders a native HDMV pop-up button with crisp centered text and returns straight ARGB pixels.</summary>
-    public static uint[] PopupButtonPixels(string label, int w, int h, byte alpha, bool focused, string fontName, string accentHex)
+    public static uint[] PopupButtonPixels(string label, int w, int h, byte alpha, bool focused, string fontName, string accentHex, string fill = "#121418")
     {
         var visual = new DrawingVisual();
         var radius = Math.Max(4, h / 6.0);
         var bw = Math.Max(2.0, h / 20.0);
+        var baseColor = Col(fill);
         var accent = Col(accentHex);
         var bg = focused
             ? Color.FromArgb(alpha, (byte)Math.Min(255, accent.R / 2 + 24), (byte)Math.Min(255, accent.G / 2 + 12), (byte)Math.Min(255, accent.B / 2 + 18))
-            : Color.FromArgb(alpha, 18, 20, 24);
+            : Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
         var border = focused ? Color.FromArgb(255, accent.R, accent.G, accent.B) : Color.FromArgb(204, 128, 134, 144);
         using (var dc = visual.RenderOpen())
         {

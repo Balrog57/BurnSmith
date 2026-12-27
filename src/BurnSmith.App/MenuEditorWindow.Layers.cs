@@ -37,7 +37,7 @@ public partial class MenuEditorWindow
                 "box" => "Cadre",
                 _ => "Texte",
             };
-            var name = !string.IsNullOrWhiteSpace(el.Text) ? el.Text.Replace('\n', ' ')
+            var name = el.LayerName != null ? $"{el.Group}/{el.LayerName}".TrimStart('/') : !string.IsNullOrWhiteSpace(el.Text) ? el.Text.Replace('\n', ' ')
                 : el.Image != null ? System.IO.Path.GetFileNameWithoutExtension(el.Image)
                 : $"{tag} #{idx + 1}";
             var effZ = el.Behind ? el.ZIndex - 1000 : el.ZIndex + 100;

@@ -96,6 +96,15 @@
               <ContextMenu Placement="Top">
                 <MenuItem Header="+ Texte" Click="OnAddText"/>
                 <MenuItem Header="+ Image" Click="OnAddImage"/>
+                <MenuItem Header="Importer un menu HDMV…" Click="OnImportHdmv"/>
+                <MenuItem Header="Importer les calques PSD…" Click="OnImportPsd"/>
+                <MenuItem Header="Importer le rendu composite PSD…" Click="OnImportPsd" Tag="composite"/>
+                <MenuItem Header="Importer un menu HDMV animé…" Click="OnImportHdmv" Tag="animated"/>
+                <MenuItem Header="Transformer l’image en bouton" Click="OnLayerButton"/>
+                <MenuItem Header="Remplacer l’image dans son cadre…" Click="OnElemImage"/>
+                <MenuItem Header="Lecture du bouton…" Click="OnButtonPlayback"/>
+                <MenuItem Header="Actions de fin de chapitre…" Click="OnChapterEnd"/>
+                <MenuItem Header="Groupe et couleur de sélection…" Click="OnLayerGroup"/>
                 <MenuItem Header="+ Cadre" Click="OnAddBox"/>
                 <MenuItem Header="+ Bouton" Click="OnAddButton"/>
                 <MenuItem Header="Galerie de boutons…" Click="OnOpenBtnDrawer"/>
@@ -342,6 +351,12 @@
                         </StackPanel>
                       </Grid>
                       <UniformGrid Columns="2" Margin="0,6,0,0">
+                        <TextBlock Text="Boutons personnalisés du pop-up"/>
+                        <TextBox x:Name="CustomPopupButtons" Text="{Binding PopupLayout.Buttons, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}" ToolTip="Film=resume;Scène=chapter:2;VF=audio:1;Sans ST=sub:0;Accueil=menu"/>
+                        <TextBlock Text="Hauteur des boutons HDMV"/>
+                        <Slider Minimum="52" Maximum="160" Value="{Binding PopupLayout.ButtonHeight}"/>
+                        <TextBlock Text="Couleur de sélection HDMV (#RRGGBB)"/>
+                        <TextBox Text="{Binding PopupLayout.FocusColor}"/>
                         <CheckBox Content="Bouton Reprendre" IsChecked="{Binding PopupLayout.ShowResume}" Margin="0,2"/>
                         <CheckBox Content="Bouton Chapitres" IsChecked="{Binding PopupLayout.ShowChapters}" Margin="0,2"/>
                         <CheckBox Content="Bouton Réglages" IsChecked="{Binding PopupLayout.ShowSettings}" Margin="0,2"/>
@@ -412,7 +427,7 @@
                 </DockPanel>
                 <DockPanel Margin="0,6,0,0">
                   <TextBlock Text="Musique" Width="62" VerticalAlignment="Center" Opacity="0.7" DockPanel.Dock="Left"/>
-                  <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" Click="OnMusic" AutomationProperties.Name="Choisir la musique"/>
+                  <Button Content="…" Width="36" Padding="0,4" DockPanel.Dock="Right" Margin="4,0,0,0" x:Name="SelectMusicFile" Click="OnMusic" AutomationProperties.Name="Choisir la musique"/>
                   <TextBox x:Name="MusicFileBox" AutomationProperties.Name="Musique du menu" TextChanged="OnPageMediaChanged" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
                 <DockPanel Margin="0,6,0,0">
@@ -449,8 +464,8 @@
                                 ToolTip="Répéter la musique si elle finit avant la fin de la boucle du menu"/>
                     </WrapPanel>
                     <DockPanel Margin="0,4">
-                      <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = durée de l’extrait."/>
-                      <TextBox Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}"/>
+                      <TextBlock Text="Durée de la boucle (s)" Width="170" VerticalAlignment="Center" DockPanel.Dock="Left" ToolTip="5 s à 13 h sur Blu-ray, 5 à 120 s sur DVD. 0 = durée de l’extrait."/>
+                      <TextBox x:Name="MenuLoopSeconds" Text="{Binding LoopSeconds, UpdateSourceTrigger=PropertyChanged, NotifyOnSourceUpdated=True}"/>
                     </DockPanel>
                     <TextBlock Text="Avec une durée de 0, la boucle suit l’extrait dans les limites du disque. Sur DVD et HDMV, la musique repart au changement de page." TextWrapping="Wrap" Opacity="0.65" FontSize="11" Margin="0,4,0,0"/>
                   </StackPanel>

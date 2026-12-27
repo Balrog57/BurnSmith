@@ -8,6 +8,29 @@ namespace BurnSmith.Core.Menu;
 /// </summary>
 public sealed class MenuElement
 {
+    public bool TransparentButton { get; set; }
+    public string? Sequence { get; set; }
+    public int? PlayAudio { get; set; }
+    public int? PlaySubtitle { get; set; }
+    public string? LayerName { get; set; }
+    public string? Group { get; set; }
+    public string? GroupInk { get; set; }
+
+    public void SetGroup(IEnumerable<MenuElement> elements, string name, string color)
+    {
+        if (Locked || string.IsNullOrWhiteSpace(name) || !System.Text.RegularExpressions.Regex.IsMatch(color, "^#[a-fA-F0-9]{6}$"))
+            throw new ArgumentException("Groupe ou couleur invalide.");
+        Group = name;
+        foreach (var element in elements.Where(e => e.Group == name && !e.Locked)) element.GroupInk = color;
+    }
+
+    public void ConvertToButton()
+    {
+        if (Locked || Kind != "image") throw new InvalidOperationException("Sélectionnez une image déverrouillée.");
+        Kind = "button";
+        NavigationId ??= "u-" + Guid.NewGuid().ToString("N")[..10];
+    }
+
     public string? NavigationId { get; set; }
     /// <summary>"text", "image", "box" or "button".</summary>
     public string Kind { get; set; } = "text";
@@ -118,6 +141,7 @@ public sealed class MenuElement
                 if (BorderWidth > 0) raw.Add(new Border(box, Border, BorderWidth, Radius));
                 break;
             case "button":
+                if (TransparentButton) yield break;
                 if (ElementLibrary.Resolve(Image) is { } art && File.Exists(art))
                 {
                     // a library button: its picture is the look, the label (if any) goes over it
@@ -187,6 +211,9 @@ public sealed class MenuElement
                 case "borderw": if (int.TryParse(value, out var bw)) e.BorderWidth = bw; break;
                 case "fit": e.Fit = value is not ("0" or "false" or "non"); break;
                 case "behind": e.Behind = value is "1" or "true" or "oui"; break;
+                case "sequence": e.Sequence = value; break;
+                case "audio": e.PlayAudio = int.Parse(value); break;
+                case "sub": e.PlaySubtitle = int.Parse(value); break;
                 case "target": e.Target = value.ToLowerInvariant(); break;
                 case "focus": e.Focus = value; break;
                 case "active": e.ActiveImage = value; break;

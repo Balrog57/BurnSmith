@@ -42,6 +42,10 @@ public sealed record MenuAction(string Kind, string? Page = null, int Playlist =
 
 public sealed record MenuButton(string Id, Box Rect, MenuAction Action)
 {
+    public string? Sequence { get; init; }
+    public int? PlayAudio { get; init; }
+    public int? PlaySubtitle { get; init; }
+    public string? GroupInk { get; init; }
     public string? Left { get; init; }
     public string? Right { get; init; }
     public string? Up { get; init; }
@@ -157,6 +161,22 @@ public static partial class MenuBuilder
         return missing.Count == 0 ? null : $"attention : le menu ne propose que {string.Join(" et ", missing)} ; les autres restent sur le disque, sans ligne pour les choisir";
     }
 
+    public static List<MenuPage> Reachable(List<MenuPage> pages)
+    {
+        if(pages.Count==0) return [];
+        var seen=new HashSet<string>();
+        var byId=pages.ToDictionary(p=>p.Id);
+        var queue=new Queue<string>();
+        queue.Enqueue(pages[0].Id);
+        while(queue.TryDequeue(out var id))
+        {
+            if(!seen.Add(id) || !byId.TryGetValue(id,out var p)) continue;
+            foreach(var button in p.Buttons)
+                if(button.Action is {Kind:"page", Page:{} target}) queue.Enqueue(target);
+        }
+        return pages.Where(p=>seen.Contains(p.Id)).ToList();
+    }
+
     public static List<MenuPage> Build(MenuDesign d, MenuContent c)
     {
         var pages = BuildCore(d, c);
@@ -228,9 +248,12 @@ public static partial class MenuBuilder
             if (buttons.All(b => b.Id != id))
             {
                 // a picture button is selected with its own "sub" picture: on a Blu-ray menu it is the focus image, on a DVD the highlight a subpicture is made from
-                var focus = ElementLibrary.Resolve(e.Focus) is { } f && File.Exists(f) && ElementLibrary.Resolve(e.Image) is { } art && File.Exists(art) ? f : null;
+                var focus = ElementLibrary.Resolve(e.Focus) is { } f && File.Exists(f) && (e.TransparentButton || ElementLibrary.Resolve(e.Image) is { } art && File.Exists(art)) ? f : null;
                 var active = ElementLibrary.Resolve(e.ActiveImage) is { } act && File.Exists(act) ? act : null;
-                buttons.Add(new MenuButton(id, e.Box(), Action(d, e.Target, c)) { FocusImage = focus, DvdHighlightImage = focus, DvdSelectImage = active });
+                var first = e.Sequence is {Length:>0} seq ? PlaybackRoute.Steps(seq)[0] : null;
+                var action = first == null ? Action(d,e.Target,c) : first.Chapter == 0 ? new MenuAction("play",Playlist:first.Title)
+                    : new MenuAction("chapter",Playlist:first.Title,Mark:first.Chapter-1);
+                buttons.Add(new MenuButton(id, e.Box(), action) { Sequence=e.Sequence, PlayAudio=e.PlayAudio, PlaySubtitle=e.PlaySubtitle, GroupInk = e.GroupInk, FocusImage = focus, DvdHighlightImage = focus, DvdSelectImage = active });
             }
         }
         var result = page with { Ops = ops, Buttons = buttons };
@@ -620,7 +643,7 @@ public static partial class MenuBuilder
             if (chapters > 1 && pop.ShowChapters) entries.Add(("chapters", d.ScenesLabel, new MenuAction("page", $"popc{playlist}_1")));
             var subChoices = subtitles.Take(MaxSubtitles).ToList();
             var setup = c with { Audio = audio, Subtitles = subChoices.Select(s => s.Name).ToList() };
-            if (setup.HasSettings && pop.ShowSettings)
+            if (setup.HasSettings && pop.ShowSettings && string.IsNullOrWhiteSpace(pop.Buttons))
             {
                 var choices = setup.AudioNames.Count > 1 ? setup.AudioNames : [];
                 var page = settings.FirstOrDefault(s => s.Audio.SequenceEqual(choices) && s.Subtitles.SequenceEqual(subChoices)).Page;
@@ -634,9 +657,14 @@ public static partial class MenuBuilder
             }
             if (pop.ShowMainMenu || entries.Count == 0)
                 entries.Add(("main", d.MainMenuLabel, new MenuAction("menu")));
+            var custom=pop.Actions(playlist,chapters,audio.Count,subtitles.Count);
+            custom=custom.Select(b=>b.Action.Kind=="sub" && b.Action.Mark>0
+                ? (b.Label,b.Action with {Mark=subtitles[b.Action.Mark-1].Number}) : b).ToList();
+            if (custom.Count>0) entries=custom.Select((b,i)=>($"action{i}",b.Label,b.Action)).ToList();
             const int gap = 50;
             var n = entries.Count;
             if (!vertical) bw = Math.Min(Math.Clamp(pop.ButtonWidth, 160, 520), (W - 192 - gap * (n - 1)) / n);
+            bh=vertical ? Math.Min(Math.Clamp(pop.ButtonHeight,56,200),(H-80-(n-1)*28)/n) : Math.Min(bh,barH-32);
             var ops = new List<Op> { new Fill(bgBox, barFill, shade, 0) };
             var buttons = new List<MenuButton>();
             if (vertical)
@@ -671,7 +699,7 @@ public static partial class MenuBuilder
                 }
             }
             pages.Add(new MenuPage($"pop{playlist}", ops, buttons));
-            if (chapters <= 1 || !pop.ShowChapters) continue;
+            if (chapters <= 1 || !pop.ShowChapters || custom.Count>0) continue;
             var cells = Enumerable.Range(0, chapters).Select(i => new Cell($"c{i + 1}", playlist == c.Playlist ? c.ChapterName(d, i) : $"{d.ChapterLabel} {i + 1}", null, new MenuAction("chapter", Playlist: playlist, Mark: i))).ToList();
             var total = PageCount(cells.Count, PerPage(g));
             for (var i = 1; i <= total; i++) pages.Add(Popped(Grid(g, c, cells, i, total, $"popc{playlist}_", d.ScenesLabel), $"popc{playlist}_{i}"));

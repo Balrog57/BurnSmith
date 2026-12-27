@@ -447,6 +447,119 @@ public partial class MenuEditorWindow
 
     void OnAddButton(object s, RoutedEventArgs e) => AddElem(new MenuElement { Kind = "button", Page = ElementPage, Text = "Bouton", Target = "movie", X = 300, Y = 620, W = 400, H = 110, Size = 44 });
 
+    async void OnImportHdmv(object sender, RoutedEventArgs args)
+    {
+        var dlg = new OpenFolderDialog { Title="Dossier STREAM du Blu-ray HDMV" };
+        if (dlg.ShowDialog(this)!=true) return;
+        try
+        {
+            IsEnabled=false;
+            var media=sender is FrameworkElement {Tag:"animated"} ? new List<PageMedia>() : null;
+            var items=await Task.Run(()=>HdmvImport.Import(dlg.FolderName, ElementLibrary.UserDir,media));
+            var pages=items.Select(i=>i.Page).Distinct().ToList();
+            if (working.Elements.Any(e=>pages.Contains(e.Page)))
+                throw new InvalidOperationException("Importez dans un menu sans calques libres sur les pages concernées.");
+            foreach(var id in pages)
+            {
+                if (!working.FreePages.Contains(id)) working.FreePages.Add(id);
+                if (id!="root" && !working.CustomPages.Any(p=>p.Id==id)) working.CustomPages.Add(new(id,id));
+            }
+            if (media!=null)
+            {
+                working.PageMedias.RemoveAll(p=>pages.Contains(p.Page));
+                working.PageMedias.AddRange(media);
+            }
+            working.Elements.AddRange(items);
+            RefreshElemList();
+            Dirty();
+            MessageBox.Show(this,"Fonds et boutons importés. Vérifiez les cibles avec les titres du projet.");
+        }
+        catch(Exception ex) { MessageBox.Show(this,ex.Message,"BurnSmith"); }
+        finally { IsEnabled=true; }
+    }
+
+    async void OnImportPsd(object sender, RoutedEventArgs args)
+    {
+        var dlg = new OpenFileDialog { Filter = "Photoshop|*.psd" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            IsEnabled=false;
+            var page=current?.Id ?? "root";
+            bool merged=sender is FrameworkElement { Tag: "composite" };
+            var layers=await Task.Run(()=>PsdReader.Import(dlg.FileName, ElementLibrary.UserDir, page,merged));
+            working.Elements.AddRange(layers);
+            sel = layers[^1];
+            RefreshElemList();
+            ShowElem();
+            Dirty();
+            OnOpenLayersDrawer(sender,args);
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "BurnSmith"); }
+        finally { IsEnabled=true; }
+    }
+
+    void OnLayerButton(object sender, RoutedEventArgs args)
+    {
+        if (sel is not { Kind:"image", Locked:false }) { MessageBox.Show(this,"Sélectionnez une image déverrouillée."); return; }
+        sel.ConvertToButton();
+        RefreshElemList();
+        ShowElem();
+        Dirty();
+    }
+
+    void OnButtonPlayback(object sender,RoutedEventArgs args)
+    {
+        if (sel is not { IsButton:true, Locked:false } layer) { MessageBox.Show(this,"Sélectionnez un bouton déverrouillé."); return; }
+        var value=Prompt.Ask(this,
+            "Séquence BD-J (titres ou titre:chapitre), puis audio et sous-titres séparés par ;. Exemple 1:2,3,2:1;1;0. Utilisez - pour conserver le réglage du disque.",
+            $"{layer.Sequence ?? "-"};{layer.PlayAudio?.ToString() ?? "-"};{layer.PlaySubtitle?.ToString() ?? "-"}");
+        if (string.IsNullOrEmpty(value)) return;
+        try
+        {
+            var fields=value.Split(';',StringSplitOptions.TrimEntries);
+            if (fields.Length!=3) throw new FormatException("Trois champs attendus.");
+            string? sequence=fields[0]=="-" ? null : fields[0];
+            if (sequence!=null) PlaybackRoute.Steps(sequence);
+            int? audio=fields[1]=="-" ? null : int.Parse(fields[1]);
+            int? sub=fields[2]=="-" ? null : int.Parse(fields[2]);
+            if (audio is <1 || sub is <0) throw new FormatException("Numéro de piste invalide.");
+            layer.Sequence=sequence;
+            layer.PlayAudio=audio;
+            layer.PlaySubtitle=sub;
+            Dirty();
+        }
+        catch(Exception ex) { MessageBox.Show(this,ex.Message); }
+    }
+
+    void OnChapterEnd(object sender,RoutedEventArgs args)
+    {
+        var value=Prompt.Ask(this,
+            "BD-J · titre:chapitre=action. Exemple 1:2=menu,1:4=repeat,2:3=stop. Actions menu, repeat, next, stop. Utilisez - pour effacer.",
+            working.ChapterActions);
+        if (string.IsNullOrEmpty(value)) return;
+        try
+        {
+            if (value=="-") value="";
+            _=PlaybackRoute.Actions(value).ToList();
+            working.ChapterActions=value;
+            Dirty();
+        }
+        catch(Exception ex) { MessageBox.Show(this,ex.Message); }
+    }
+
+    void OnLayerGroup(object sender, RoutedEventArgs args)
+    {
+        if (sel is not { Locked:false } layer) return;
+        var name = Prompt.Ask(this,"Nom du groupe", layer.Group ?? "");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var ink = Prompt.Ask(this,"Couleur de sélection #RRGGBB", layer.GroupInk ?? working.SelectionInk);
+        if (ink==null || !System.Text.RegularExpressions.Regex.IsMatch(ink,"^#[a-fA-F0-9]{6}$")) return;
+        layer.SetGroup(working.Elements, name, ink);
+        RefreshElemList();
+        Dirty();
+    }
+
     void OnAddImage(object s, RoutedEventArgs e) => AddElem(new MenuElement { Kind = "image", Page = ElementPage, X = 1500, Y = 60, W = 300, H = 300, Fit = true, BorderWidth = 0 });
 
     void OnAddSubmenu(object s, RoutedEventArgs e)
@@ -531,7 +644,7 @@ public partial class MenuEditorWindow
 
     void PickElemImage(string title, Action<MenuElement, string> onEl, Action<NativeElementOverride, string> onOv)
     {
-        if (!HasSelection) return;
+        if (!HasSelection || sel?.Locked == true) return;
         var dlg = new OpenFileDialog { Filter = Loc.Filter("Images|*.jpg;*.jpeg;*.png;*.bmp;*.svg|Tous les fichiers|*.*"), Title = Loc.T(title) };
         if (dlg.ShowDialog(this) != true) return;
         try
@@ -549,7 +662,7 @@ public partial class MenuEditorWindow
     }
 
     void OnElemImage(object s, RoutedEventArgs e) =>
-        PickElemImage("Image de l'élément", (el, p) => el.Image = p, (ov, p) => ov.Image = p);
+        PickElemImage("Image de l'élément", (el, p) => { el.TransparentButton = false; el.Image = p; }, (ov, p) => ov.Image = p);
 
     /// <summary>The picture a button image shows while it is selected (its "sub" twin).</summary>
     void OnElemFocus(object s, RoutedEventArgs e) =>

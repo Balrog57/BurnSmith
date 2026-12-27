@@ -7,7 +7,35 @@ namespace BurnSmith.Core;
 public static partial class BluRay
 {
     /// <summary>One selectable title found inside a Blu-ray (BDMV) or DVD-Video (VIDEO_TS) folder or ISO.</summary>
-    public sealed record DiscSourceTitle(string Kind, string Name, double Duration, int Chapters, string Summary, string PathOrId);
+    public sealed record DiscSourceTitle(string Kind, string Name, double Duration, int Chapters, string Summary, string PathOrId, bool Intro=false);
+
+    public static bool PlaysIntro(byte[] movie, byte[]? index=null)
+    {
+        if(movie.Length<54 || !movie.AsSpan(0,4).SequenceEqual("MOBJ"u8)) return false;
+        int first=0;
+        if(index!=null)
+        {
+            if(index.Length<12 || !index.AsSpan(0,4).SequenceEqual("INDX"u8)) return false;
+            int at=System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(index.AsSpan(8));
+            if(at<0 || at>index.Length-16 || index[at+4]>>6!=1) return false;
+            first=System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(index.AsSpan(at+10));
+        }
+        if(first>=System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(48))) return false;
+        var intro=Disc.Nav.PlayPlaylist(IntroPlaylist);
+        int pos=50;
+        for(int id=0;id<=first;id++)
+        {
+            if(pos>movie.Length-4) return false;
+            int count=System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(movie.AsSpan(pos+2));
+            pos+=4;
+            if(count>(movie.Length-pos)/12) return false;
+            if(id==first)
+                for(int i=0;i<count;i++)
+                    if(movie.AsSpan(pos+i*12,12).SequenceEqual(intro)) return true;
+            pos+=count*12;
+        }
+        return false;
+    }
 
     static string MountDiscRoot(string path)
     {
@@ -31,6 +59,11 @@ public static partial class BluRay
             .FirstOrDefault(d => Directory.Exists(Path.Combine(d, "PLAYLIST")) && Directory.Exists(Path.Combine(d, "STREAM")));
         if (bdmv != null)
         {
+            var objectFile=Path.Combine(bdmv,"MovieObject.bdmv");
+            var indexFile=Path.Combine(bdmv,"index.bdmv");
+            bool hasIntro=File.Exists(objectFile) && File.Exists(indexFile) &&
+                PlaysIntro(File.ReadAllBytes(objectFile),File.ReadAllBytes(indexFile));
+            DiscSourceTitle? intro=null;
             var results = new List<(DiscSourceTitle Title, string Sig)>();
             foreach (var file in Directory.GetFiles(Path.Combine(bdmv, "PLAYLIST"), "*.mpls").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
@@ -39,13 +72,25 @@ public static partial class BluRay
                     var bytes = File.ReadAllBytes(file);
                     if (Mpls.StructuralProblem(bytes) != null) continue;
                     var pl = Mpls.Read(bytes);
-                    if (pl.Items.Count == 0 || pl.Seconds < 5) continue;
+                    bool start=hasIntro && Path.GetFileNameWithoutExtension(file)=="00098";
+                    if (pl.Items.Count == 0 || (!start && pl.Seconds < 5)) continue;
                     if (!pl.Items.All(i => File.Exists(Path.Combine(bdmv, "STREAM", i.Clip + ".m2ts")))) continue;
+                    // BurnSmith HDMV menu backgrounds are five-second videos too. They carry
+                    // a separate menu IG stream and a reserved clip/playlist number pair.
+                    if (pl.Items.Count==1 && pl.SubPathTypes.Contains(3) &&
+                        int.TryParse(Path.GetFileNameWithoutExtension(file),out var number) && number>=HdmvMenu.FirstPlaylist &&
+                        int.TryParse(pl.Items[0].Clip,out var clip) && clip==HdmvMenu.FirstClip+2*(number-HdmvMenu.FirstPlaylist))
+                        continue;
                     var sig = string.Join("+", pl.Items.Select(i => i.Clip)) + $"|{Math.Round(pl.Seconds)}";
                     var audioCount = pl.Items[0].Audio.Count;
                     var subCount = pl.Items[0].Pg.Count;
                     var summary = $"{Timecode.Format(Math.Floor(pl.Seconds))} · {pl.Chapters.Count} chap. · {audioCount} audio · {subCount} sous-titres · {Path.GetFileName(file)}";
                     var titleName = $"{discName} ({Path.GetFileNameWithoutExtension(file)})";
+                    if(start)
+                    {
+                        intro=new DiscSourceTitle("bd","Introduction · "+discName,pl.Seconds,pl.Chapters.Count,summary,file,true);
+                        continue;
+                    }
                     results.Add((new DiscSourceTitle("bd", titleName, pl.Seconds, pl.Chapters.Count, summary, file), sig));
                 }
                 catch { }
@@ -53,6 +98,7 @@ public static partial class BluRay
             var deduped = results.DistinctBy(x => x.Sig).Select(x => x.Title).OrderByDescending(t => t.Duration).ToList();
             if (deduped.Any(t => t.Duration >= 60)) deduped = deduped.Where(t => t.Duration >= 30).ToList();
             if (deduped.Count == 1) deduped[0] = deduped[0] with { Name = discName };
+            if (intro!=null && deduped.Count>0) deduped.Add(intro);
             return deduped;
         }
 

@@ -17,6 +17,22 @@ public partial class MenuEditorWindow
     bool previewStarted, previewPaused;
     bool syncingPreviewAudio;
     int previewChainEnd;
+    Queue<PlaybackRoute.Step>? previewQueue;
+    int previewChapter;
+    (string Page,string Button)? previewReturn;
+    string? previewEndAction;
+    int previewRepeatChapter;
+
+    void PlayNextStep()
+    {
+        if (previewQueue!=null && previewQueue.TryDequeue(out var next))
+        {
+            previewChapter = next.Chapter;
+            PlayTitle(next.Title,Math.Max(0,next.Chapter-1));
+        }
+        else ShowDiscMenu();
+    }
+
     double previewPosition;
     internal bool PreviewAudioAdvancing { get; private set; }
     internal double PreviewPosition => previewPosition;
@@ -42,6 +58,8 @@ public partial class MenuEditorWindow
     void StopDiscPreview()
     {
         previewAutoStart?.Stop();
+        previewQueue = null;
+        previewReturn = null;
         previewStarted = previewPaused = false;
         previewPlaying = null;
         previewMenuPage = null;
@@ -89,7 +107,14 @@ public partial class MenuEditorWindow
             DiscPreviewStatus.Text = Loc.T("Lecture terminée.");
         }
         else DiscPreviewStatus.Text = Loc.T("Menu principal");
-        if (shot?.Pages.FirstOrDefault() is { } root) GoTo(root.Id);
+        previewQueue = null;
+        if (!firstPlay && previewReturn is { } origin && shot?.Pages.Any(p=>p.Id==origin.Page) == true)
+        {
+            focusId = origin.Button;
+            GoTo(origin.Page,false);
+        }
+        else if (shot?.Pages.FirstOrDefault() is { } root) GoTo(root.Id);
+        previewReturn = null;
         DrawStage();
         if (firstPlay && !Hdmv && !DvdPreview && PreviewTitles.Count > 0 && Playback.AutoStartSeconds > 0)
         {
@@ -116,6 +141,7 @@ public partial class MenuEditorWindow
         previewMenuPage = null;
         previewPlaying = number;
         previewChainEnd = through;
+        previewEndAction = null;
         previewPaused = false;
         previewPosition = source?.Chapters.ElementAtOrDefault(chapter) ?? 0;
         if (IsPreviewingPopup && shot?.Pages.FirstOrDefault() is { } root) GoTo(root.Id);
@@ -149,11 +175,28 @@ public partial class MenuEditorWindow
         DiscPreviewStatus.Text = Loc.T("Chargement de la vidéo…");
         try
         {
+            var limit = total;
+            if (previewQueue != null && previewChapter > 0 && previewChapter < source.Chapters.Count)
+                limit = source.Chapters[previewChapter];
+            else if (previewQueue == null && !DvdPreview && !Hdmv && previewPlaying > 0)
+            {
+                foreach (var (step, action) in PlaybackRoute.Actions(working.ChapterActions).OrderBy(r=>r.Step.Chapter))
+                {
+                    if (step.Title != previewPlaying || step.Chapter > source.Chapters.Count) continue;
+                    var boundary = step.Chapter < source.Chapters.Count ? source.Chapters[step.Chapter] : total;
+                    if (boundary <= position || (action == "next" && boundary < total)) continue;
+                    previewEndAction = action;
+                    previewRepeatChapter = step.Chapter-1;
+                    limit = boundary;
+                    break;
+                }
+            }
             var clips = disc.Clips is { Count: > 0 } kept ? kept : [new Clip(disc.Start, Math.Min(source.Info.Duration, disc.End ?? source.Info.Duration))];
             double offset = 0;
             foreach (var clip in clips)
             {
-                var length = Math.Min(clip.To, source.Info.Duration) - clip.From;
+                if (offset >= limit) break;
+                var length = Math.Min(limit-offset, Math.Min(clip.To, source.Info.Duration) - clip.From);
                 if (length <= 0) continue;
                 var from = Math.Max(0, position - offset);
                 var clipOffset = offset + from;
@@ -213,7 +256,9 @@ public partial class MenuEditorWindow
             else ShowDiscMenu(firstPlay: true);
             return;
         }
-        var action = !DvdPreview && !Hdmv ? TitleSource(number)?.Disc.EndAction : null;
+        if (previewQueue != null) { PlayNextStep(); return; }
+        if (previewEndAction == "repeat") { PlayTitle(number,previewRepeatChapter,previewChainEnd); return; }
+        var action = previewEndAction ?? (!DvdPreview && !Hdmv ? TitleSource(number)?.Disc.EndAction : null);
         var main = MainPreviewTitles;
         if (action == "repeat") PlayTitle(number, through: previewChainEnd);
         else if (action == "next" && number < main) PlayTitle(number + 1, through: previewChainEnd);
@@ -289,7 +334,7 @@ public partial class MenuEditorWindow
         {
             var (duration, video, audio) = await Task.Run(() =>
             {
-                var seconds = BluRay.LoopLength(design, DvdPreview ? 120 : 300);
+                var seconds = BluRay.LoopLength(design, DvdPreview ? 120 : BluRay.MaxLoopSeconds);
                 DiscPreviewMedia.Video? picture = null;
                 DiscPreviewMedia.Audio? sound = null;
                 if (design.Loop && first != null)

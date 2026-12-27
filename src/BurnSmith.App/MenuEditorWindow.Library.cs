@@ -831,12 +831,12 @@ static class Prompt
         var cancel = new Button { Content = "Annuler", IsCancel = true, MinWidth = 90 };
         var win = new Window
         {
-            Title = title, Owner = owner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x14, 0x16)), SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
+            Title = "BurnSmith", Owner = owner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x14, 0x16)), SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Content = new StackPanel
             {
                 Margin = new Thickness(20),
-                Children = { box, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } } },
+                Children = { new TextBlock { Text=title, TextWrapping=TextWrapping.Wrap, MaxWidth=440, Margin=new Thickness(0,0,0,12) }, box, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } } },
             },
         };
         ok.Click += (_, _) => win.DialogResult = true;

@@ -89,6 +89,7 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
     private static class Button {
         String id, left, right, up, down, action, arg;
         int x, y, w, h, n1, n2;
+        int route, trackAudio = -1, trackSub = -1;
         String focusName, activeName;
         Image focus, active;
         int motionX, motionY, motionW, motionH;
@@ -153,6 +154,76 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
     private Page firstPage, page;
     /** Button of the first page the viewer last started something from, so the menu opens on it again (kept in GPR108). */
     private int lastButton = -1;
+    private final Vector pageOrder = new Vector();
+    private final Hashtable routes = new Hashtable();
+    private final Vector rules = new Vector();
+    private Timer chapterTimer;
+    private int routeId, routeIndex;
+    private static class Step {
+        int title, mark;
+        long from, until;
+        String action;
+        Step(StringTokenizer t) {
+            title = Integer.parseInt(t.nextToken());
+            mark = Integer.parseInt(t.nextToken());
+            until = Long.parseLong(t.nextToken());
+        }
+    }
+
+    private Step currentStep() {
+        Vector steps = (Vector) routes.get(new Integer(routeId));
+        return steps == null || routeIndex < 0 || routeIndex >= steps.size() ? null : (Step) steps.elementAt(routeIndex);
+    }
+
+    private void saveRoute() {
+        writeGpr(116, routeId);
+        writeGpr(117, routeIndex);
+    }
+
+    private void watchChapter(final Player current) {
+        if (chapterTimer != null || (currentStep() == null && rules.isEmpty())) return;
+        chapterTimer = new Timer(true);
+        chapterTimer.schedule(new TimerTask() {
+            private Step armed;
+            public void run() {
+                if (current != player) return;
+                try {
+                    long ms = (long)(current.getMediaTime().getSeconds() * 1000);
+                    Step selected = currentStep();
+                    if (selected != null) {
+                        if (selected.until >= 0 && ms >= selected.until) advance(current, selected);
+                        return;
+                    }
+                    if (armed != null && armed.until >= 0 && ms >= armed.until && ms - armed.until < 500) {
+                        advance(current, armed);
+                        return;
+                    }
+                    armed = null;
+                    for (int i=0; i<rules.size(); i++) {
+                        Step r = (Step) rules.elementAt(i);
+                        if (r.title == playing && ms >= r.from && ms < r.until) armed = r;
+                    }
+                } catch (Throwable ex) { log("chapter timing: " + ex); cancel(); }
+            }
+        }, 0, 40);
+    }
+
+    private synchronized void advance(Player current, Step item) {
+        if (current == null || current != player) return;
+        if ("next".equals(item.action) && item.until >= 0) return;
+        stopCheckpoint(false);
+        closePlayer();
+        if (item.action == null) {
+            routeIndex++;
+            Step next = currentStep();
+            if (next != null) { saveRoute(); start(next.title,next.mark,0); return; }
+            routeId = routeIndex = 0;
+            saveRoute();
+        } else if ("repeat".equals(item.action)) { start(playing,item.mark,0); return; }
+        else if ("next".equals(item.action) && playing+1 < titleFirst+titleCount) { start(playing+1,-1,0); return; }
+        else if ("stop".equals(item.action)) { if (popupOpen) closePopup(); return; }
+        toMenu();
+    }
     private volatile Button focus;
     private final Vector focusFrameNames = new Vector();
     private volatile Image[] focusFrames;
@@ -264,6 +335,11 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
         int title = psr(4);
         if (menuTitle > 1 && title >= 1 && title < menuTitle) {
             videoTitle = title;
+            routeId = Math.max(0,readGpr(116));
+            routeIndex = Math.max(0,readGpr(117));
+            writeGpr(116,0);
+            writeGpr(117,0);
+            if (currentStep() != null && currentStep().title != title) routeId = 0;
             int mark = readGpr(GPR_MARK) - 1, end = readGpr(GPR_END);
             resumeAt = Math.max(0, readGpr(GPR_RESUME));
             writeGpr(GPR_RESUME, 0);
@@ -458,7 +534,8 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
         popupOpen = false;
         localSub = -1;
         startLoop();
-        show(firstPage);
+        int previous = readGpr(118) - 1;
+        show(previous >= 0 && previous < pageOrder.size() ? (Page) pageOrder.elementAt(previous) : firstPage);
         scene.setVisible(true);
         scene.requestFocus(); // keys only reach the xlet that owns the focus
         startListening();
@@ -484,7 +561,7 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
         fadeEnd = !popupOpen && old != null && old != p && pageFadeMs > 0 ? System.currentTimeMillis() + pageFadeMs : 0;
         focus = p.buttons.isEmpty() ? null : (Button) p.buttons.elementAt(0);
         // back from a title: the button that started it is focused again, from GPR108
-        if (p == firstPage && lastButton >= 0 && lastButton < p.buttons.size()) {
+        if ((p == firstPage && readGpr(118) <= 0 || pageOrder.indexOf(p) + 1 == readGpr(118)) && lastButton >= 0 && lastButton < p.buttons.size()) {
             focus = (Button) p.buttons.elementAt(lastButton);
             log("resume on button " + lastButton);
         }
@@ -573,6 +650,13 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
             activeUntil = System.currentTimeMillis() + 160;
             view.repaint();
         }
+        if (b.trackAudio > 0) { audio = b.trackAudio; writeGpr(GPR_AUDIO,audio); }
+        if (b.trackSub >= 0) { sub = b.trackSub; localSub = -1; writeGpr(GPR_SUB,sub+1); }
+        if (b.action.equals("play") || b.action.equals("playall") || b.action.equals("chapter")) {
+            routeId = b.route;
+            routeIndex = 0;
+            saveRoute();
+        }
         if (b.action.equals("page")) {
             Page p = (Page) pages.get(b.arg);
             if (p != null) show(p);
@@ -633,7 +717,8 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
 
     /** Remembers where the viewer started from, so the menu reopens on that button (GPR108). */
     private void remember(Button b) {
-        if (page != firstPage) return; // the index only means something on the page the menu reopens on
+        if (popupOpen) return;
+        writeGpr(118,pageOrder.indexOf(page)+1);
         int i = page.buttons.indexOf(b);
         if (i < 0) return;
         lastButton = i;
@@ -815,11 +900,20 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
                 } catch (Exception ex) { log("resume seek unavailable: " + ex); }
             }
             startCheckpoint();
+            watchChapter(player);
         } else if (e instanceof EndOfMediaEvent || e instanceof ControllerErrorEvent) {
             stopCheckpoint(false);
             if (e instanceof EndOfMediaEvent && resumeStore != null) {
                 try { resumeStore.write(0); lastResume = 0; }
                 catch (Exception ex) { log("resume clear unavailable: " + ex); }
+            }
+            if (e instanceof EndOfMediaEvent) {
+                Step item = currentStep();
+                for (int k=0; item == null && k<rules.size(); k++) {
+                    Step r = (Step)rules.elementAt(k);
+                    if (r.title==playing && r.until<0) item = r;
+                }
+                if (item != null) { advance((Player)from,item); return; }
             }
             log("playback ended: " + e.getClass().getName());
             closePlayer();
@@ -880,6 +974,7 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
     }
 
     private void closePlayer() {
+        if (chapterTimer != null) { chapterTimer.cancel(); chapterTimer = null; }
         Player p = player;
         player = null;
         if (p == null) return;
@@ -983,6 +1078,20 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
                 resumeKey = t.nextToken();
             } else if (cmd.equals("page-fade")) {
                 pageFadeMs = Math.max(0, Math.min(500, Integer.parseInt(t.nextToken())));
+            } else if (cmd.equals("chapter-end")) {
+                Step item = new Step(t);
+                item.from = Long.parseLong(t.nextToken());
+                item.action = t.nextToken();
+                rules.addElement(item);
+            } else if (cmd.equals("play-tracks")) {
+                last.trackAudio = Integer.parseInt(t.nextToken());
+                last.trackSub = Integer.parseInt(t.nextToken());
+            } else if (cmd.equals("route")) {
+                last.route = Integer.parseInt(t.nextToken());
+                Integer id = new Integer(last.route);
+                Vector items = (Vector) routes.get(id);
+                if (items == null) { items = new Vector(); routes.put(id,items); }
+                items.addElement(new Step(t));
             } else if (cmd.equals("title-end")) {
                 Integer playlist = new Integer(Integer.parseInt(t.nextToken()));
                 titleEnds.put(playlist, t.nextToken());
@@ -1037,6 +1146,7 @@ public class Menu implements Xlet, UserEventListener, ControllerListener, Playba
                 if (t.hasMoreTokens()) p.markerDx = Integer.parseInt(t.nextToken());
                 if (p.id.startsWith("pop")) hasPopup = true;
                 pages.put(p.id, p);
+                pageOrder.addElement(p);
                 if (firstPage == null) firstPage = p;
             } else if (cmd.equals("button")) {
                 Page p = (Page) pages.get(t.nextToken());

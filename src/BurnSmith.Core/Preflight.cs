@@ -46,7 +46,10 @@ public sealed record Preflight(string Format, bool AllowConversion, List<TrackDe
             var video = $"{s.VideoCodec} {s.Width}×{s.Height} {s.FrameRate} {s.Hdr} {s.DolbyVisionProfile}".Trim();
             var (w, h) = BluRay.SourceSize(job, s);
             var fps = BluRay.DiscRate(BluRay.Fps(job, s), h).Ffmpeg;
-            if (s.Hdr == "Dolby Vision" && !s.DolbyVisionHdr10Base)
+            if (Path.GetExtension(t.Video).ToLowerInvariant() is ".ts" or ".m2ts" && File.Exists(t.Video)
+                && DiscTiming.FormatChange(t.Video) is { } change)
+                Add("vidéo", 0, video, "refus", change);
+            else if (s.Hdr == "Dolby Vision" && !s.DolbyVisionHdr10Base)
                 Add("vidéo", 0, video, "refus", "Base HDR10 Dolby Vision non établie.");
             else if (dvd)
                 Add("vidéo", 0, video, "conversion", "Le moteur DVD encode en MPEG-2 SD.");

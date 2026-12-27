@@ -336,7 +336,7 @@ Volume de la musique	Music volume
 Fondu (s)	Fade (s)
 Entrée au début de la boucle, sortie à sa fin (0 = aucun)	Fade in at the start of the loop, fade out at its end (0 = none)
 Durée de la boucle (s)	Loop length (s)
-Durée de la vidéo animée et de la musique avant qu'elles recommencent : 5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la durée de la musique (la chanson entière). Une vidéo plus courte est rejouée depuis son début.	Length of the moving video and of the music before they start again: 5 to 300 s on Blu-ray, 5 to 120 s on DVD. 0 = the length of the music (the whole song). A shorter video is played again from its start.
+Durée de la vidéo animée et de la musique avant qu'elles recommencent : 5 s à 13 h sur Blu-ray, 5 à 120 s sur DVD. 0 = la durée de la musique (la chanson entière). Une vidéo plus courte est rejouée depuis son début.	Length of the moving video and of the music before they start again: 5 s to 13 h on Blu-ray, 5 to 120 s on DVD. 0 = the length of the music (the whole song). A shorter video is played again from its start.
 0 pour la durée : la chanson entière. Sans menu animé, la musique joue sur le menu fixe. Sur DVD elle repart quand on change de page ; sur Blu-ray elle continue.	0 for the length: the whole song. Without a moving menu, the music plays over the still menu. On DVD it starts again when the page changes; on Blu-ray it goes on.
 Télécommande	Remote
 Le menu se parcourt ici comme sur le disque : les flèches passent d'un bouton à l'autre, OK ouvre la page ou dit ce que le disque lirait. Les flèches et Entrée du clavier font de même.	The menu is browsed here as on the disc: the arrows go from one button to the next, OK opens the page or says what the disc would play. The keyboard's arrows and Enter do the same.
@@ -1104,7 +1104,7 @@ Volume	Volume
 ← Retour au menu	← Back to menu
 2 · Personnaliser	2 · Customize
 3 · Aperçu	3 · Preview
-5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière.	5 to 300 s on Blu-ray, 5 to 120 s on DVD. 0 = full song.
+5 s à 13 h sur Blu-ray, 5 à 120 s sur DVD. 0 = la chanson entière.	5 s to 13 h on Blu-ray, 5 to 120 s on DVD. 0 = full song.
 Affichage des scènes	Scene display
 Affiche le graphe des pages, boutons, cibles et détecte les pages inaccessibles ou sans issue (BD-J, HDMV et DVD).	Displays the graph of pages, buttons and targets and detects unreachable or dead-end pages (BD-J, HDMV and DVD).
 Ajouter un texte, une image, un cadre, un bouton ou un sous-menu sur la page	Add text, an image, a frame, a button or a submenu on the page
@@ -1410,5 +1410,18 @@ Choisissez un début et une fin dans la piste, dans cet ordre.	Select a start an
 Musique active	Enable music
 Appliquer la musique à toutes les pages	Apply music to all pages
 Avec une durée de 0, la boucle suit l’extrait dans les limites du disque. Sur DVD et HDMV, la musique repart au changement de page.	With a duration of 0, the loop follows the selection within disc limits. On DVD and HDMV, the music restarts on page changes.
-5 à 300 s sur Blu-ray, 5 à 120 s sur DVD. 0 = durée de l’extrait.	5 to 300 s on Blu-ray, 5 to 120 s on DVD. 0 = selection length.
+5 s à 13 h sur Blu-ray, 5 à 120 s sur DVD. 0 = durée de l’extrait.	5 s to 13 h on Blu-ray, 5 to 120 s on DVD. 0 = selection length.
 Position de lecture	Playback position
+Importer un menu HDMV…	Import an HDMV menu…
+Importer les calques PSD…	Import PSD layers…
+Transformer l’image en bouton	Convert image to button
+Remplacer l’image dans son cadre…	Replace image in its frame…
+Groupe et couleur de sélection…	Group and selection color…
+Hauteur des boutons HDMV	HDMV button height
+Couleur de sélection HDMV (#RRGGBB)	HDMV selection color (#RRGGBB)
+Lecture du bouton…	Button playback…
+Actions de fin de chapitre…	Chapter end actions…
+Boutons personnalisés du pop-up	Custom pop-up buttons
+Film=resume;Scène=chapter:2;VF=audio:1;Sans ST=sub:0;Accueil=menu	Film=resume;Scene=chapter:2;Audio=audio:1;Off=sub:0;Home=menu
+Importer le rendu composite PSD…	Import merged PSD artwork…
+Importer un menu HDMV animé…	Import animated HDMV menu…

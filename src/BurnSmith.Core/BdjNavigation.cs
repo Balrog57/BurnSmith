@@ -13,6 +13,27 @@ internal static class BdjNavigation
         if (pages.Distinct().Count() != pages.Count) problem("identifiants de pages en double");
         var root = pages[0];
         var buttons = rows.Where(row => row is ["button", _, _, ..] && row.Length >= 13).ToLookup(row => row[1]);
+        var routes = new Dictionary<string[], List<string[]>>();
+        var choices = new Dictionary<string[], string[]>();
+        string[]? owner=null;
+        foreach(var line in rows)
+        {
+            if(line[0]=="button") owner=line;
+            if(line[0]=="page") owner=null;
+            if(line[0]=="play-tracks" && owner!=null) choices[owner]=line;
+            if(line[0]=="route" && owner!=null)
+            {
+                if(!routes.TryGetValue(owner,out var list)) routes[owner]=list=[];
+                list.Add(line);
+            }
+            if(line[0]=="chapter-end" && line.Length==6)
+            {
+                int title=Number(line,1), mark=Number(line,2);
+                if(title<1 || mark<0 || playlist(title) is not {} pl || mark>=pl.Chapters.Count)
+                    problem("Action de fin sur un chapitre absent.");
+                else trace.Add($"Liste {title:00000} chapitre {mark+1} → {line[5]}");
+            }
+        }
         var playback = rows.FirstOrDefault(row => row[0] == "playback") ?? [];
         var first = Math.Clamp(Number(playback, 4, BluRay.MoviePlaylist), 1, 99000);
         var count = Math.Clamp(Number(playback, 5, 0), 0, 999);
@@ -44,6 +65,7 @@ internal static class BdjNavigation
             for (var n = title; n < end; n++)
             {
                 if (playlist(n) is not { } list) { problem($"liste de lecture {n:00000} inexistante"); continue; }
+                if (n==title && mark>=list.Chapters.Count) problem($"Chapitre {mark+1} absent de la liste {title:00000}");
                 if (!titles.Add(n)) continue;
                 foreach (var item in list.Items)
                 {
@@ -124,10 +146,28 @@ internal static class BdjNavigation
                     case "play":
                     case "chapter":
                     case "playall":
+                        var saved=(audio,subtitle);
+                        if(choices.TryGetValue(row,out var tracks))
+                        {
+                            if(Number(tracks,1)>0) audio=Number(tracks,1);
+                            if(Number(tracks,2)>=0) subtitle=Number(tracks,2);
+                            trace.Add($"Pistes du bouton : audio {audio}, sous-titre {subtitle}");
+                        }
+                        if(routes.TryGetValue(row,out var steps))
+                        {
+                            foreach(var step in steps)
+                            {
+                                int target=Number(step,2);
+                                Play(target,target+1,Number(step,3));
+                            }
+                            (audio,subtitle)=saved;
+                            break;
+                        }
                         var title = Number(row, 13);
                         var end = row[12] == "playall" ? (long)title + Number(row, 14)
                             : chain && title >= first && title < first + (long)count ? first + (long)count : title + 1L;
                         Play(title, end is > 0 and <= 100000 ? (int)end : 0, row[12] == "chapter" ? Number(row, 14) : -1);
+                        (audio,subtitle)=saved;
                         break;
                 }
             }

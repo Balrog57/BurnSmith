@@ -65,7 +65,48 @@ public static class DvdSubtitles
     /// (on a 16:9 screen the letters come out wider), white with a black outline about 2.5 pixels wide, grey where they meet.
     /// </summary>
     // the disc's SubtitleStyle changes the font, the size and the height; its colour is in the palette (Colors)
-    static Canvas Draw(string text, int w, int h, SubtitleStyle style)
+    public sealed record Positioned(double Start,double End,string Text,double X=.5,double Y=.88);
+
+    public static List<Positioned> FixGaps(IReadOnlyList<Positioned> original,double fps)
+    {
+        if (!double.IsFinite(fps) || fps<=0) throw new ArgumentOutOfRangeException(nameof(fps));
+        var cues=original.ToList();
+        for(int i=0;i+1<cues.Count;i++)
+        {
+            var end=cues[i+1].Start-5/fps;
+            if (end<cues[i].End && end>=cues[i].Start+1/fps) cues[i]=cues[i] with {End=end};
+        }
+        return cues;
+    }
+
+    public static byte[] PositionedPgs(IReadOnlyList<Positioned> cues, int w=1920,int h=1080) => MenuRenderer.Sta(() =>
+    {
+        var writer=new PgsSubtitles.Writer(w,h);
+        double previous=0;
+        foreach(var cue in cues)
+        {
+            if (cue.Start<previous || cue.End<=cue.Start || string.IsNullOrWhiteSpace(cue.Text))
+                throw new InvalidDataException("Sous-titre vide, durée incorrecte ou chevauchement.");
+            previous=cue.End;
+            var image=Draw(cue.Text,w,h,new(),cue);
+            int x0=w,y0=h,x1=-1,y1=-1;
+            for(int y=0;y<h;y++)
+                for(int x=0;x<w;x++) if(image.Pixels[y*w+x]!=0)
+                {
+                    x0=Math.Min(x0,x); y0=Math.Min(y0,y);
+                    x1=Math.Max(x1,x); y1=Math.Max(y1,y);
+                }
+            if (x1<x0) throw new InvalidDataException("Texte hors image.");
+            int width=x1-x0+1,height=y1-y0+1;
+            var pixels=new byte[width*height];
+            for(int row=0;row<height;row++)
+                Array.Copy(image.Pixels,(y0+row)*w+x0,pixels,row*width,width);
+            writer.Add(cue.Start,cue.End,x0,y0,width,height,pixels,[(0,0,0,0),(16,16,16,255),(255,255,255,255),(128,128,128,255)]);
+        }
+        return writer.Finish();
+    });
+
+    static Canvas Draw(string text, int w, int h, SubtitleStyle style, Positioned? cue=null)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
@@ -74,7 +115,14 @@ public static class DvdSubtitles
             var face = new Typeface(new FontFamily(style.Font ?? "Arial"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brushes.White, 1.0)
             { MaxTextWidth = w - 120, TextAlignment = TextAlignment.Center };
-            var geometry = ft.BuildGeometry(new Point(60, Math.Max(h * 0.05, h - h * 0.07 - ft.Height - h * 0.75 * style.Lift / 100)));
+            var at = new Point(60, Math.Max(h * 0.05, h - h * 0.07 - ft.Height - h * 0.75 * style.Lift / 100));
+            if (cue != null)
+            {
+                if (ft.Height>h-16) throw new InvalidDataException("Sous-titre trop haut.");
+                at.X=Math.Clamp(cue.X*w,ft.Width/2+8,w-ft.Width/2-8)-ft.MaxTextWidth/2;
+                at.Y=Math.Clamp(cue.Y*h-ft.Height/2,8,h-ft.Height-8);
+            }
+            var geometry = ft.BuildGeometry(at);
             // the outline first, the white over it: a pen drawn on top would cover half its width inside the letters
             dc.DrawGeometry(null, new Pen(Brushes.Black, size * 0.15) { LineJoin = PenLineJoin.Round }, geometry);
             dc.DrawGeometry(Brushes.White, null, geometry);

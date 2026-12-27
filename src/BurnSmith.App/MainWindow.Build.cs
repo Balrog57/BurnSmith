@@ -58,6 +58,9 @@ public partial class MainWindow
             var add = new MenuItem { Header = "Ajouter un fichier de sous-titres…" };
             add.Click += (_, _) => AddSubtitleFiles(entry);
             menu.Items.Add(add);
+            var edit = new MenuItem { Header = "Positionner et corriger un SRT…" };
+            edit.Click += (_,_) => EditSrt(entry);
+            menu.Items.Add(edit);
             // the language of a subtitle file is not always in its name: one submenu per file
             for (var k = 0; k < entry.Extra.Count; k++)
             {
@@ -503,12 +506,21 @@ public partial class MainWindow
         Preflight plan;
         try
         {
-            plan = Preflight.Check(kind, discTitles, enc, cap.Usable, menu, path => infos[path]);
+            var format=kind;
+            IsEnabled=false;
+            StatusText.Text="Précontrôle des vidéos…";
+            plan = await Task.Run(()=>Preflight.Check(format, discTitles, enc, cap.Usable, menu, path => infos[path]));
+            if (!IsLoaded) return;
         }
         catch (Exception ex)
         {
             Warn(ex.Message);
             return;
+        }
+        finally
+        {
+            IsEnabled=true;
+            StatusText.Text="";
         }
         List<string> recap;
         try

@@ -59,8 +59,19 @@ public static class MediaMaker
     /// after the other, started again when the photos last longer, faded out at the end (silence when there is none). Returns <paramref name="output"/>.
     /// <paramref name="transition"/> is an ffmpeg xfade name (see <see cref="TransitionOf"/>, "mix" = a few in turn) played between two photos, null for none.
     /// </summary>
-    public static string Slideshow(IReadOnlyList<string> photos, double secondsEach, IReadOnlyList<string> music, string output, Action<string>? log = null, string? transition = null)
+    public static string Slideshow(IReadOnlyList<string> photos, double secondsEach, IReadOnlyList<string> music, string output, Action<string>? log = null, string? transition = null, string? motion = null)
     {
+        string MotionGraph(int count,int start)
+        {
+            var graph = new StringBuilder();
+            var effects = motion?.Split(',',StringSplitOptions.TrimEntries);
+            for (int i=0;i<count;i++)
+            {
+                var filter = Motion(effects?[(start+i)%effects.Length],secondsEach+(i+1<count && transition!=null ? Math.Min(1,secondsEach/3) : 0));
+                graph.Append($"[{i}:v]{filter},setsar=1,format=yuv420p[m{i}];");
+            }
+            return graph.ToString();
+        }
         if (photos.Count == 0) throw new ArgumentException("no photo for the slideshow");
         secondsEach = Math.Clamp(secondsEach, 1, 600);
         var total = photos.Count * secondsEach;
@@ -71,7 +82,24 @@ public static class MediaMaker
         var songs = output + ".music.txt";
         var graph = output + ".graph.txt";
         const int MaxPhotosPerChunk = 200;
+        var moving = !string.IsNullOrWhiteSpace(motion) && motion!="none";
         var fade = transition == null || photos.Count < 2 ? 0 : Math.Min(1, secondsEach / 3);
+        string SlideGraph(int count,int start)
+        {
+            var joins = new StringBuilder(MotionGraph(count,start));
+            if (fade==0)
+            {
+                for (int k=0;k<count;k++) joins.Append($"[m{k}]");
+                joins.Append($"concat=n={count}:v=1:a=0[v]");
+            }
+            else
+            {
+                for(int k=1;k<count;k++)
+                    joins.Append($"{(k==1 ? "[m0]" : $"[x{k-1}]")}[m{k}]xfade=transition={(transition=="mix" ? Mix[(start+k-1)%Mix.Length] : transition)}:duration={fade.ToString(Inv)}:offset={(k*secondsEach).ToString(Inv)}[x{k}];");
+                joins.Append($"[x{count-1}]format=yuv420p[v]");
+            }
+            return joins.ToString();
+        }
         Directory.CreateDirectory(work);
         try
         {
@@ -94,7 +122,7 @@ public static class MediaMaker
                 audioInput = songs;
             }
 
-            if (fade > 0 && photos.Count > MaxPhotosPerChunk)
+            if ((moving || fade > 0) && photos.Count > MaxPhotosPerChunk)
             {
                 // Large albums (> 200 photos): render video-only chunks of up to 200 photos with xfade, then concat losslessly + mux audio
                 var chunks = new List<string>();
@@ -104,7 +132,7 @@ public static class MediaMaker
                     var chunkFile = Path.Combine(work, $"chunk_{chunks.Count:000}.mkv");
                     var chunkGraph = Path.Combine(work, $"graph_{chunks.Count:000}.txt");
                     var cArgs = new List<string> { "-y", "-v", "warning" };
-                    if (count == 1)
+                    if (count == 1 && !moving)
                     {
                         cArgs.AddRange(["-loop", "1", "-framerate", "25", "-t", secondsEach.ToString(Inv), "-i", $"{start + 1:0000}.jpg", "-vf", "format=yuv420p"]);
                     }
@@ -112,10 +140,7 @@ public static class MediaMaker
                     {
                         for (var k = 0; k < count; k++)
                             cArgs.AddRange(["-loop", "1", "-framerate", "25", "-t", (secondsEach + (k < count - 1 ? fade : 0)).ToString(Inv), "-i", $"{start + k + 1:0000}.jpg"]);
-                        var joins = new StringBuilder();
-                        for (var k = 1; k < count; k++)
-                            joins.Append($"{(k == 1 ? "[0:v]" : $"[x{k - 1}]")}[{k}:v]xfade=transition={(transition == "mix" ? Mix[(start + k - 1) % Mix.Length] : transition)}:duration={fade.ToString(Inv)}:offset={(k * secondsEach).ToString(Inv)}[x{k}];\n");
-                        File.WriteAllText(chunkGraph, joins + $"[x{count - 1}]format=yuv420p[v]\n", new UTF8Encoding(false));
+                        File.WriteAllText(chunkGraph, SlideGraph(count,start), new UTF8Encoding(false));
                         cArgs.AddRange(["-/filter_complex", chunkGraph, "-map", "[v]"]);
                     }
                     cArgs.AddRange(["-r", "25"]);
@@ -138,20 +163,17 @@ public static class MediaMaker
             }
 
             var args = new List<string> { "-y", "-v", "warning" };
-            if (fade == 0) args.AddRange(["-framerate", $"1000/{Math.Round(secondsEach * 1000)}", "-i", Path.Combine(work, "%04d.jpg")]);
+            if (fade == 0 && !moving) args.AddRange(["-framerate", $"1000/{Math.Round(secondsEach * 1000)}", "-i", Path.Combine(work, "%04d.jpg")]);
             else
             {
                 for (var k = 0; k < photos.Count; k++)
                     args.AddRange(["-loop", "1", "-framerate", "25", "-t", (secondsEach + (k < photos.Count - 1 ? fade : 0)).ToString(Inv), "-i", $"{k + 1:0000}.jpg"]);
-                var joins = new StringBuilder();
-                for (var k = 1; k < photos.Count; k++)
-                    joins.Append($"{(k == 1 ? "[0:v]" : $"[x{k - 1}]")}[{k}:v]xfade=transition={(transition == "mix" ? Mix[(k - 1) % Mix.Length] : transition)}:duration={fade.ToString(Inv)}:offset={(k * secondsEach).ToString(Inv)}[x{k}];\n");
-                File.WriteAllText(graph, joins + $"[x{photos.Count - 1}]format=yuv420p[v]\n", new UTF8Encoding(false));
+                File.WriteAllText(graph, SlideGraph(photos.Count,0), new UTF8Encoding(false));
             }
-            var audio = fade == 0 ? 1 : photos.Count;
+            var audio = fade == 0 && !moving ? 1 : photos.Count;
             if (audioInput != null) args.AddRange(["-f", "concat", "-safe", "0", "-i", audioInput]);
             else args.AddRange(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
-            if (fade == 0) args.AddRange(["-map", "0:v", "-map", "1:a", "-vf", "format=yuv420p"]);
+            if (fade == 0 && !moving) args.AddRange(["-map", "0:v", "-map", "1:a", "-vf", "format=yuv420p"]);
             else args.AddRange(["-/filter_complex", graph, "-map", "[v]", "-map", $"{audio}:a"]);
             args.AddRange(["-r", "25"]);
             args.AddRange(Video);
@@ -166,6 +188,23 @@ public static class MediaMaker
     }
 
     static readonly string[] Mix = ["fade", "slideleft", "wipeleft", "circleopen", "dissolve"];
+
+    public static string Motion(string? effect,double seconds)
+    {
+        if (effect is null or "" or "none") return "null";
+        var t = $"min(1,on/{Math.Max(1,Math.Round(seconds*25)-1).ToString(Inv)})";
+        string z="1.15",x="0.5",y="0.5";
+        if (effect=="in") z=$"1+0.15*{t}";
+        else if (effect=="out") z=$"1.15-0.15*{t}";
+        else if (int.TryParse(effect,out int direction) && direction is >=1 and <=16)
+        {
+            var angle=(direction-1)*Math.PI/8;
+            x=$"0.5+({Math.Cos(angle).ToString("0.######",Inv)})*({t}-0.5)";
+            y=$"0.5+({Math.Sin(angle).ToString("0.######",Inv)})*({t}-0.5)";
+        }
+        else throw new InvalidDataException("Mouvement attendu : none, in, out, 1..16");
+        return $"zoompan=z='{z}':x='(iw-iw/zoom)*({x})':y='(ih-ih/zoom)*({y})':d=1:s=1920x1080:fps=25";
+    }
 
     /// <summary>
     /// The xfade name of a transition asked in French (fondu, glissement, volet, cercle, mélange) or by its ffmpeg name; "aucune" / "none" = null; anything else = fondu.
@@ -184,21 +223,63 @@ public static class MediaMaker
     /// <summary>Whether two videos can be put end to end without re-encoding: same picture (codec, profile and level, size, rate, HDR) and the same audio and subtitle streams in the same order.</summary>
     public static bool SameLayout(SourceInfo a, SourceInfo b) =>
         a.VideoCodec == b.VideoCodec && a.Width == b.Width && a.Height == b.Height && Math.Abs(a.Fps - b.Fps) < 0.01 && a.Hdr == b.Hdr && a.Encoding == b.Encoding
-        && a.Audio.Select(t => (t.Codec, t.Channels)).SequenceEqual(b.Audio.Select(t => (t.Codec, t.Channels)))
+        && a.Audio.Select(t => (t.Codec, t.Channels, t.SampleRate)).SequenceEqual(b.Audio.Select(t => (t.Codec, t.Channels, t.SampleRate)))
         && a.Subtitles.Select(t => t.Codec).SequenceEqual(b.Subtitles.Select(t => t.Codec));
+
+    // Ignore padded container durations (including subtitle tails). Reject incompatible audio
+    // boundaries instead of silently shifting every subsequent clip during a lossless join.
+    static (string Timing, int Frames) JoinDuration(string file, SourceInfo source)
+    {
+        int frames = 0, video = -1;
+        var spans = new Dictionary<int, (double Start, double End, double Tick)>();
+        Tools.Run(Tools.Find("ffprobe.exe"), ["-v","error","-show_entries","packet=codec_type,stream_index,pts_time,duration_time","-of","csv=p=0",file],
+            consumeStdout: line =>
+            {
+                var p = line.Split(',');
+                if (p.Length < 4 || p[0] is not ("audio" or "video") || !int.TryParse(p[1],out var id)
+                    || !double.TryParse(p[2], Inv, out var pts)) return;
+                if (p[0] == "video") { frames++; video = id; }
+                if (!double.TryParse(p[3], Inv, out var tick)) tick = p[0] == "video" && source.Fps > 0 ? 1/source.Fps : 0;
+                spans[id] = spans.TryGetValue(id, out var old)
+                    ? (Math.Min(old.Start,pts), Math.Max(old.End,pts+tick), Math.Max(old.Tick,tick))
+                    : (pts,pts+tick,tick);
+            });
+        if (spans.Count != 1 + source.Audio.Count) throw new InvalidDataException("Horodatage incomplet : " + file);
+        var end = spans.Values.Max(s => s.End);
+        var start = spans.Values.Min(s => s.Start);
+        if (spans.Values.Any(s => end - s.End > s.Tick + .002 || s.Start - start > s.Tick + .002))
+            throw new InvalidDataException("Raccord audio et image impossible sans conversion : " + file);
+        var duration = spans[video].End - spans[video].Start;
+        var timing = "\nduration " + duration.ToString("0.######",Inv);
+        if (end - start - duration > .002)
+            timing += "\noutpoint " + (start + duration - .00005).ToString("0.######",Inv);
+        return (timing,frames);
+    }
 
     /// <summary>The files one after the other in one mkv, streams copied (see <see cref="SameLayout"/>). Returns <paramref name="output"/>.</summary>
     public static string Join(IReadOnlyList<string> files, string output, Action<string>? log = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
-        var list = output + ".join.txt";
-        File.WriteAllText(list, string.Join('\n', files.Select(Quoted)) + "\n", new UTF8Encoding(false));
+        if (files.Count < 2 || files.Any(f => Path.GetFullPath(f).Equals(Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Select distinct input and output files.");
+        var sources = files.Select(BluRay.Probe).ToArray();
+        if (sources.Any(s => !SameLayout(sources[0], s))) throw new InvalidDataException("Incompatible streams.");
+        var temp = output + "." + Guid.NewGuid().ToString("N");
+        var list = temp + ".join.txt";
+        var staged = temp + Path.GetExtension(output);
         try
         {
+            var plans = files.Select((file,i) => JoinDuration(file,sources[i])).ToArray();
+            var entries = files.Select((file,i) => Quoted(file) + plans[i].Timing);
+            File.WriteAllLines(list, entries, new UTF8Encoding(false));
             log?.Invoke($"Fusion de {files.Count} vidéos");
-            Tools.Run(Ffmpeg, ["-y", "-v", "warning", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:v:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy", output]);
+            Tools.Run(Ffmpeg, ["-y", "-v", "warning", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:v:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy", staged]);
+            if (!SameLayout(sources[0], BluRay.Probe(staged))) throw new InvalidDataException("Incomplete join.");
+            if (JoinDuration(staged, sources[0]).Frames != plans.Sum(p => p.Frames))
+                throw new InvalidDataException("Missing video packets at a join.");
+            File.Move(staged, output, true);
         }
-        finally { File.Delete(list); }
+        finally { File.Delete(list); File.Delete(staged); }
         return output;
     }
 

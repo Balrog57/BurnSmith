@@ -28,6 +28,7 @@ public static partial class BluRay
             var settings = new
             {
                 job.Uhd, job.Encode, kbps, mvc, src, Audio = audio,
+                Keyframes = mvc || CopiesVideo(job, title, src, kbps) ? null : title.ChapterList(src.Duration, job.ChapterMinutes),
                 title.Start, title.End, title.Gaps, title.Effects, title.Volume, title.AudioVolume
             };
             var inputs = EncodeCache.Inputs(title, audio).Append(Tools.Find("ffmpeg.exe")).Append(Tools.Find("ffprobe.exe"));
@@ -165,7 +166,7 @@ public static partial class BluRay
                 : $"S_TEXT/UTF8, \"{file}\", {TextSubtitleLook(job.Subtitles, h, job.Uhd)}, font-border=5, text-align=center, video-width={w}, video-height={h}, fps={fps}, lang={Languages.Iso2(s.Lang)}");
         if (job.HdmvMenu && job.Menu is { Popup: true } && playlist != IntroPlaylist)
         {
-            var popupIgs = HdmvMenu.BuildPopupIgs(job, playlist, audio.Count, subs.Count, fps, work);
+            var popupIgs = HdmvMenu.BuildPopupIgs(job, playlist, audio.Count, subs.Count, chapterTimes.Count, fps, work);
             var planeScale = Math.Min(1, h / 1080.0);
             lines.Add($"S_HDMV/IGS, \"{popupIgs}\", lang=eng, fps={fps}, video-width={MenuRenderer.Px(MenuBuilder.W, planeScale)}, video-height={MenuRenderer.Px(MenuBuilder.H, planeScale)}");
             log($"menu HDMV : pop-up intégré sur le titre {playlist}");
@@ -293,7 +294,7 @@ public static partial class BluRay
 
     /// <summary>
     /// How long the menu loop lasts: <see cref="MenuDesign.LoopSeconds"/>, or with 0 the music's length from <see cref="MenuDesign.MusicStart"/>
-    /// (the whole song, not cut), within 5 s and <paramref name="max"/> (300 on a Blu-ray, 120 on a DVD); when 0 and no music, the length of
+    /// (the whole song, not cut), within 5 s and <paramref name="max"/> (13 hours on a Blu-ray, 120 on a DVD); when 0 and no music, the length of
     /// the design's own clip, else 30 s.
     /// </summary>
     public static int LoopLength(MenuDesign menu, int max)
@@ -325,7 +326,7 @@ public static partial class BluRay
         // Trim after resampling. One millisecond is exactly 48 stereo sample frames.
         var trim = $"aresample=48000,atrim=start_sample={(long)Math.Round(start * 48000)}"
             + (menu.MusicEnd == 0 ? "" : $":end_sample={(long)Math.Round(end * 48000)}") + ",asetpts=PTS-STARTPTS";
-        Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", music, "-map", "0:a:0", "-vn", "-af", trim, "-ac", "2", "-ar", "48000", part], log);
+        Tools.Run(ffmpeg, ["-y", "-v", "error", "-i", music, "-map", "0:a:0", "-vn", "-af", trim, "-ac", "2", "-ar", "48000", "-rf64", "auto", part], log);
         if (new FileInfo(part).Length <= 80) throw new InvalidDataException($"{Path.GetFileName(music)}: nothing to play from {start} s");
         // a song is mastered far louder than a film (Bright: menu song -11 LUFS, film -25): one linear gain down to a film's level, never up (no clipping)
         double? loudness = null;
@@ -336,7 +337,7 @@ public static partial class BluRay
         var filter = $"volume={(gain * Math.Clamp(menu.MusicVolume, 0, 300) / 100.0).ToString("0.#####", Inv)}"
             + menu.MusicEnvelope(menu.RepeatMusic ? seconds : Math.Min(seconds, end - start)) + ",apad";
         var output = Path.Combine(work, "music.wav");
-        Tools.Run(ffmpeg, ["-y", "-v", "error", "-stream_loop", menu.RepeatMusic ? "-1" : "0", "-i", part, "-t", seconds.ToString(Inv), "-af", filter, "-ac", "2", "-ar", "48000", output], log);
+        Tools.Run(ffmpeg, ["-y", "-v", "error", "-stream_loop", menu.RepeatMusic ? "-1" : "0", "-i", part, "-t", seconds.ToString(Inv), "-af", filter, "-ac", "2", "-ar", "48000", "-rf64", "auto", output], log);
         return output;
     }
 
@@ -411,8 +412,8 @@ public static partial class BluRay
         var streams = probe.RootElement.GetProperty("streams").EnumerateArray().ToList();
         static double? Start(JsonElement stream) =>
             stream.TryGetProperty("start_time", out var time) && double.TryParse(time.GetString(), NumberStyles.Float, Inv, out var seconds) ? seconds : null;
-        var video = Start(streams.First(s => s.GetProperty("codec_type").GetString() == "video")) ?? 0;
-        return [.. streams.Where(s => s.GetProperty("codec_type").GetString() == "audio")
+        var video = Start(streams.First(s => s.TryGetProperty("codec_type",out var streamType) && streamType.GetString() == "video")) ?? 0;
+        return [.. streams.Where(s => s.TryGetProperty("codec_type",out var streamType) && streamType.GetString() == "audio")
             .Select(s => (int)Math.Round(((Start(s) ?? video) - video) * 90000))];
     }
 
@@ -594,7 +595,7 @@ public static partial class BluRay
             log($"{title.DisplayName}: Dolby Vision {s.DolbyVisionProfile} : copie de la base HDR10 vérifiée, métadonnées Dolby Vision retirées.");
         }
         // effects are placed in the source's pixels: with some, the picture keeps its size until they are drawn
-        var tone = job.Uhd ? "" : title.Effects is null or { IsEmpty: true } ? ToSdr(s.Hdr, s.Width, s.Height, w) : ToSdr(s.Hdr);
+        var tone = job.Uhd ? "" : title.Effects is null or { IsEmpty: true } ? ToSdr(s.Hdr, s.Width, s.Height, w, s.MaxCll) : ToSdr(s.Hdr, maxCll: s.MaxCll);
         var autoDeint = s.Interlaced && (title.Effects?.Deinterlace ?? "auto") == "auto" ? "bwdif=mode=0:parity=auto:deint=1" : "";
         var firstFilter = string.Join(",", new[] { autoDeint, tone }.Where(f => f.Length > 0));
         // Hardware GPU (NVIDIA NVENC -> Intel QuickSync -> AMD AMF). CPU when the GPU cannot: 25i/29.97i fields (x264 PsF), 4K HDR10+/DV, or no compatible GPU.
@@ -667,6 +668,7 @@ public static partial class BluRay
             args.AddRange(kbps > 0 ? ["-b:v", kbps.ToString(Inv) + "k"] : ["-crf", Math.Clamp(enc.Crf, 10, 28).ToString(Inv)]);
             args.AddRange(["-x264-params", $"bluray-compat=1:level=41:vbv-maxrate={maxrate}:vbv-bufsize=30000:keyint=24:slices=4:bframes=3:b-pyramid=strict:open-gop=0{Fields(rate, h)}"]);
         }
+        if (!videoOk && !noVideo) DiscTiming.ForceChapters(args, title.ChapterList(s.Duration, job.ChapterMinutes));
         string Af(int track) => string.Join(",", new[] { title.GapFilter(true), title.Volume != 100 ? $"volume={(title.Volume / 100.0).ToString("0.###", Inv)}" : "", title.AudioVolumeFilter(track), enc.NormalizeAudio ? "loudnorm=I=-16:TP=-1.5:LRA=11" : "" }.Where(f => f.Length > 0));
         var tsOut = 0;
         for (var j = 0; j < audio.Count; j++)
@@ -721,7 +723,22 @@ public static partial class BluRay
         }
         if (!noVideo || audio.Count > 0)
         {
-            try { Tools.Run(Tools.Find("ffmpeg.exe"), args, log, seconds: s.Duration); }
+            try
+            {
+                var current = kbps;
+                for (int attempt = 0; ; attempt++)
+                {
+                    Tools.Run(Tools.Find("ffmpeg.exe"), args, log, seconds: s.Duration);
+                    if (!gpu || noVideo || kbps <= 0 || s.Duration <= 0) break;
+                    long bytes = DiscTiming.VideoBytes(output);
+                    int next = DiscTiming.RetryRate(current, kbps, s.Duration, bytes);
+                    if (next == current) break;
+                    if (attempt == 2) throw new InvalidOperationException("GPU video exceeds target by more than 1% after two retries");
+                    log($"GPU: {current} -> {next} kbit/s ({bytes} bytes, target {kbps} kbit/s)");
+                    args[args.IndexOf("-b:v") + 1] = next.ToString(Inv) + "k";
+                    current = next;
+                }
+            }
             catch (InvalidOperationException e) when (gpu)
             {
                 log($"encodage GPU échoué ({e.Message.Split('\n')[0]}), bascule sur le processeur (CPU)…");

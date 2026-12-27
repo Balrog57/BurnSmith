@@ -28,6 +28,13 @@ public partial class MenuEditorWindow : Window
         public MenuContent Content { get; } = content;
         public List<MenuPage> Pages { get; } = pages;
         public Dictionary<string, PageImages> Cache { get; } = [];
+        readonly Queue<string> recent = new();
+        public void Remember(string id,PageImages images)
+        {
+            if (!recent.Contains(id)) recent.Enqueue(id);
+            while (recent.Count>4) Cache.Remove(recent.Dequeue());
+            Cache[id]=images;
+        }
     }
 
     sealed record PageImages(BitmapImage Background, BitmapImage? Overlay, Dictionary<string, BitmapImage> Focus, Dictionary<string, BitmapImage> Activated);
@@ -143,7 +150,7 @@ public partial class MenuEditorWindow : Window
             BdCursorPanel.Visibility = Visibility.Collapsed;
             BdOnlyStructurePanel.Visibility = Visibility.Collapsed;
         };
-        Closed += (_, _) => StopDiscPreview();
+        Closed += (_, _) => { ++version; timer.Stop(); shot=null; currentImages=null; StopDiscPreview(); StageCanvas.Children.Clear(); };
     }
 
     /// <summary>The disc gets a native (HDMV) menu: what it cannot do (see <see cref="BurnSmith.Core.HdmvMenu.LeftOut"/>) is greyed.</summary>
@@ -558,7 +565,7 @@ public partial class MenuEditorWindow : Window
             }));
             if (mine != version) return; // a newer edit is already rendering
             shot = new Shot(d, facts, pages);
-            shot.Cache[page.Id] = images;
+            shot.Remember(page.Id,images);
             error = null;
             Show(page, images);
             _ = FillStrip(shot, mine);
@@ -577,14 +584,14 @@ public partial class MenuEditorWindow : Window
         try
         {
             var slides = await Task.Run(() => MenuRenderer.Sta(() =>
-                s.Pages.Where(p => !p.Id.StartsWith("pop", StringComparison.Ordinal) || p.Id == "pop1")
+                s.Pages.TakeWhile(_ => Volatile.Read(ref version)==mine).Where(p => !p.Id.StartsWith("pop", StringComparison.Ordinal) || p.Id == "pop1")
                     .Select(p =>
                     {
                         MenuDesign renderDesign;
                         if (p.Id == "pop1") { renderDesign = MenuBuilder.PopupDesign(s.Design); renderDesign.Poster = s.Design.Poster; }
                         else renderDesign = s.Design;
                         var label = p.Id == "pop1" ? "Pop-up" : PageName(s.Design, p.Id);
-                        return new Slide(p.Id, label, Decode(MenuRenderer.Background(renderDesign, p), 224));
+                        return new Slide(p.Id, label, Decode(MenuRenderer.Background(renderDesign, p, 224d / MenuBuilder.W)));
                     }).ToList()));
             if (mine != version) return;
             stripSync = true;

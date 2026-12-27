@@ -243,7 +243,9 @@ public partial class MenuEditorWindow
             if (!s.Cache.TryGetValue(id, out var images))
             {
                 images = await Task.Run(() => MenuRenderer.Sta(() => DrawPage(s.Design, page, DvdPreview)));
-                s.Cache[id] = images;
+                if (mine != version || shot != s || request != navigationRequest) return;
+                // Keep only a few full-size pages. The strip already has its own thumbnails.
+                s.Remember(id,images);
             }
             if (mine != version || shot != s || request != navigationRequest) return;
             if (first) focusId = null;
@@ -260,6 +262,20 @@ public partial class MenuEditorWindow
     {
         previewAutoStart?.Stop();
         var a = b.Action;
+        if (b.PlayAudio is int sound) audioSel = sound;
+        if (b.PlaySubtitle is int subtitle) subSel = subtitle;
+        if (a.Kind is "play" or "chapter" or "playall")
+        {
+            if (!IsPreviewingPopup && current!=null) previewReturn=(current.Id,b.Id);
+            previewQueue=null;
+            if (b.Sequence is {Length:>0} seq)
+            {
+                if (DvdPreview || Hdmv) { Status.Text="Cette séquence nécessite un menu BD-J."; return; }
+                previewQueue=new(PlaybackRoute.Steps(seq));
+                PlayNextStep();
+                return;
+            }
+        }
         switch (a.Kind)
         {
             case "page":

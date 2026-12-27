@@ -14,7 +14,7 @@ public static class MenuFiles
     public static void WriteBdj(MenuDesign design, IReadOnlyList<MenuPage> pages, string dir, int loopPlaylist = 0, double scale = 1, PlaybackOptions? playback = null, int titles = 0, bool overlay = false, int defaultSubtitle = 0, IReadOnlyList<MenuPage>? popup = null,
         IEnumerable<(int Playlist, IEnumerable<int> Visible, IReadOnlyList<(int Audio, int Sub)> Forced)>? subtitleTracks = null, Action<string>? log = null, int loopReturnMark = -1,
         IEnumerable<(int Playlist, string? Action)>? titleEnds = null, int hdrGraphicsNits = 0,
-        IReadOnlyDictionary<string, (int Playlist, bool Overlay, IReadOnlyList<Box>? Cutouts)>? pageLoops = null)
+        IReadOnlyDictionary<string, (int Playlist, bool Overlay, IReadOnlyList<Box>? Cutouts)>? pageLoops = null, IReadOnlyList<List<double>>? marks = null)
     {
         Directory.CreateDirectory(dir);
         var ext = overlay ? "png" : "jpg";
@@ -40,6 +40,12 @@ public static class MenuFiles
         if (playback?.RememberPosition == true && titles > 0)
             txt.Append($"resume-key {Guid.NewGuid():N}\n");
         if (design.PageFadeMs > 0) txt.Append($"page-fade {Math.Min(500, design.PageFadeMs)}\n");
+        int routeId = 0;
+        foreach (var rule in PlaybackRoute.Actions(design.ChapterActions))
+        {
+            var list = marks![rule.Step.Title-1];
+            txt.Append($"chapter-end {PlaybackRoute.Describe(rule.Step,marks)} {(long)(list[rule.Step.Chapter-1]*1000)} {rule.Action}\n");
+        }
         foreach (var (playlist, action) in titleEnds ?? [])
             if (action is "menu" or "stop" or "repeat" or "next") txt.Append($"title-end {playlist} {action}\n");
         if (defaultSubtitle > 0) txt.Append($"defaults 1 {defaultSubtitle}\n"); // the audio is always the first (the default one goes first), the subtitle starts as chosen
@@ -48,38 +54,35 @@ public static class MenuFiles
             txt.Append($"subtracks {playlist} {string.Join(' ', visible)}\n");
             foreach (var (audio, sub) in forced) txt.Append($"forced-track {playlist} {audio} {sub}\n");
         }
-        var images = MenuRenderer.Sta(() =>
+        MenuRenderer.Sta(() =>
         {
             byte[] Calibrate(byte[] data, bool jpeg) => hdrGraphicsNits is > 0 and < 400 ? MenuRenderer.ScaleImageForHdr(data, hdrGraphicsNits, jpeg) : data;
-            var list = new List<(string Name, byte[] Data)>();
+            void Save((string Name, byte[] Data) file) => File.WriteAllBytes(Path.Combine(dir,file.Name),file.Data);
             foreach (var p in pages)
             {
                 var pInfo = pageLoops != null && pageLoops.TryGetValue(p.Id, out var pl) ? pl : (Playlist: loopPlaylist, Overlay: overlay, Cutouts: (IReadOnlyList<Box>?)null);
                 var pExt = pInfo.Overlay ? "png" : "jpg";
                 var bgBytes = pInfo.Overlay ? MenuRenderer.Overlay(design, p, scale) : MenuRenderer.Background(design, p, scale);
-                if (pInfo.Cutouts is { Count: > 0 } && !pInfo.Overlay)
-                    bgBytes = MenuRenderer.PunchAlphaCutouts(MenuRenderer.Background(design, p, scale), pInfo.Cutouts, scale);
-                else if (pInfo.Cutouts is { Count: > 0 })
-                    bgBytes = MenuRenderer.PunchAlphaCutouts(MenuRenderer.Background(design, p, scale), pInfo.Cutouts, scale);
-                list.Add(($"bg_{p.Id}.{pExt}", Calibrate(bgBytes, !pInfo.Overlay)));
+                if (pInfo.Cutouts is { Count: > 0 })
+                    bgBytes = MenuRenderer.PunchAlphaCutouts(pInfo.Overlay ? MenuRenderer.Background(design, p, scale) : bgBytes, pInfo.Cutouts, scale);
+                Save(($"bg_{p.Id}.{pExt}", Calibrate(bgBytes, !pInfo.Overlay)));
                 foreach (var b in p.Buttons)
                 {
-                    list.Add(($"hl_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Focus(design, p, b, scale), false)));
+                    Save(($"hl_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Focus(design, p, b, scale), false)));
                     if (b.DvdSelectImage != null)
-                        list.Add(($"act_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Activated(design, p, b, scale), false)));
+                        Save(($"act_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Activated(design, p, b, scale), false)));
                 }
             }
             // the pop-up pages go over the film: always transparent overlays, in BurnSmith's own layout
             foreach (var p in popup ?? [])
             {
-                list.Add(($"bg_{p.Id}.png", Calibrate(MenuRenderer.Overlay(look, p, scale), false)));
-                foreach (var b in p.Buttons) list.Add(($"hl_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Focus(look, p, b, scale), false)));
+                Save(($"bg_{p.Id}.png", Calibrate(MenuRenderer.Overlay(look, p, scale), false)));
+                foreach (var b in p.Buttons) Save(($"hl_{p.Id}_{b.Id}.png", Calibrate(MenuRenderer.Focus(look, p, b, scale), false)));
             }
-            list.Add(("mark.png", Calibrate(trackMarker is { } art ? MenuRenderer.Marker(art.Path, art.Bounds, scale)
+            Save(("mark.png", Calibrate(trackMarker is { } art ? MenuRenderer.Marker(art.Path, art.Bounds, scale)
                 : MenuRenderer.Marker(design, MenuBuilder.MarkerSize, scale), false)));
-            return list;
+            return true;
         });
-        foreach (var (name, data) in images) File.WriteAllBytes(Path.Combine(dir, name), data);
         var hasCursorPreset = design.CursorPreset is "pulse" or "ring" or "arrow" or "custom" || pages.Any(p => p.Id == "root" && p.Buttons.Any(b => b.FocusSlot != null));
         var focusFrames = hasCursorPreset
             ? (design.FocusFrames ?? MenuRenderer.BuiltInCursorFrames(design.CursorPreset, design.Accent) ?? [])
@@ -128,6 +131,14 @@ public static class MenuFiles
                     _ => $"page {b.Action.Page}",
                 };
                 txt.Append($"button {p.Id} {b.Id} {Px(r.X)} {Px(r.Y)} {Px(r.W)} {Px(r.H)} hl_{p.Id}_{b.Id}.png {N(b.Left)} {N(b.Right)} {N(b.Up)} {N(b.Down)} {action}\n");
+                if (b.PlayAudio != null || b.PlaySubtitle != null)
+                    txt.Append($"play-tracks {b.PlayAudio ?? -1} {b.PlaySubtitle ?? -1}\n");
+                if (b.Sequence is {Length:>0} seq)
+                {
+                    routeId++;
+                    foreach (var item in PlaybackRoute.Steps(seq))
+                        txt.Append($"route {routeId} {PlaybackRoute.Describe(item,marks!)}\n");
+                }
                 if (b.DvdSelectImage != null)
                     txt.Append($"button-act {p.Id} {b.Id} act_{p.Id}_{b.Id}.png\n");
                 if (animatedFocus)

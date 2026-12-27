@@ -84,6 +84,32 @@ public sealed class PopupStyle
     public string Dock { get; set; } = "bottom";
     public int BarHeight { get; set; } = 260;
     public int ButtonWidth { get; set; } = 380;
+    public string? Buttons { get; set; }
+    public List<(string Label,MenuAction Action)> Actions(int playlist,int chapters,int audio,int subs)
+    {
+        var result=new List<(string,MenuAction)>();
+        foreach(var part in (Buttons ?? "").Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+        {
+            var fields=part.Split('=',2,StringSplitOptions.TrimEntries);
+            if (fields.Length!=2 || fields[0].Length==0) throw new InvalidDataException("Bouton pop-up invalide : "+part);
+            var target=fields[1].Split(':');
+            int n=target.Length==2 && int.TryParse(target[1],out var num) ? num : -1;
+            var action=target[0] switch
+            {
+                "resume" or "menu" when target.Length==1 => new MenuAction(target[0]),
+                "chapter" when n>=1 && n<=chapters => new MenuAction("chapter",Playlist:playlist,Mark:n-1),
+                "audio" when n>=1 && n<=audio => new MenuAction("audio",Mark:n),
+                "sub" when n>=0 && n<=subs => new MenuAction("sub",Mark:n),
+                _ => throw new InvalidDataException("Cible pop-up indisponible : "+fields[1])
+            };
+            result.Add((fields[0],action));
+        }
+        if(!string.IsNullOrWhiteSpace(Buttons) && result.Count==0) throw new InvalidDataException("Aucun bouton de pop-up valide.");
+        if(result.Count>8) throw new InvalidDataException("Huit boutons au maximum sur le bandeau.");
+        return result;
+    }
+
+    public string? FocusColor { get; set; }
     public int ButtonHeight { get; set; } = 100;
     public string Fill { get; set; } = "#000000";
     public string? ButtonLook { get; set; }

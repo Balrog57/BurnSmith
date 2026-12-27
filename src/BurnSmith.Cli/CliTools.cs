@@ -84,11 +84,11 @@ internal static class CliTools
         var music = CliBuild.OptAll(a, "--music").Select(Path.GetFullPath).ToList();
         if (a[0] == "slideshow")
         {
-            var pictures = a.Skip(2).Where((x, i) => !x.StartsWith("--") && !(i > 0 && a[i + 1] is "--seconds" or "--music" or "--transition")).ToList();
+            var pictures = a.Skip(2).Where((x, i) => !x.StartsWith("--") && !(i > 0 && a[i + 1] is "--seconds" or "--music" or "--transition" or "--motion")).ToList();
             MediaMaker.Slideshow(pictures.Select(Path.GetFullPath).ToList(),
                 double.TryParse(CliBuild.Opt(a, "--seconds"), CultureInfo.InvariantCulture, out var each) ? each : 5,
                 music, made, Console.WriteLine,
-                CliBuild.Opt(a, "--transition") is { } tr ? MediaMaker.TransitionOf(tr) : null);
+                CliBuild.Opt(a, "--transition") is { } tr ? MediaMaker.TransitionOf(tr) : null, CliBuild.Opt(a,"--motion"));
         }
         else if (a[0] == "join") MediaMaker.Join(a.Skip(2).Select(Path.GetFullPath).ToList(), made, Console.WriteLine);
         else MediaMaker.Song(Path.GetFullPath(a[2]), CliBuild.Opt(a, "--cover") is { } c ? Path.GetFullPath(c) : MediaMaker.CoverOf(a[2], Path.GetDirectoryName(made)!), made, Console.WriteLine);

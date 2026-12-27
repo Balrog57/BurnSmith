@@ -69,7 +69,7 @@ public sealed record SourceInfo(string VideoCodec, int Width, int Height, double
                                 string Stereo = "", // 3D packed in one picture: "sbs" (side by side), "tab" (top and bottom), "" = 2D
                                 IReadOnlyList<double>? Chapters = null, // the file's own chapter starts, in seconds (an mkv's or mp4's); null = it has none
                                 IReadOnlyList<string?>? ChapterNames = null, // their titles, one for one (null = the file names none)
-                                bool Rotated = false, string DolbyVisionProfile = "", bool DolbyVisionHdr10Base = false, bool Interlaced = false, string FrameRate = "") // shown turned (a phone's video): a disc has no such tag, so the picture is made again, turned (ffmpeg does it when decoding)
+                                bool Rotated = false, string DolbyVisionProfile = "", bool DolbyVisionHdr10Base = false, bool Interlaced = false, string FrameRate = "", int MaxCll = 0) // shown turned (a phone's video): a disc has no such tag, so the picture is made again, turned (ffmpeg does it when decoding)
 {
     /// <summary>
     /// A full-size 3D picture (each view as large as a 2D one: 3840x1080 side by side) made half-size, the frame-packed 3D a 3D TV reads from a 2D disc:
@@ -143,7 +143,7 @@ public static partial class BluRay
             ? JsonDocument.Parse(Tools.Run(ffprobe, ["-v", "error", .. LateAudioProbe, .. fields])) : null;
         var doc = extended ?? initial;
         if (extended != null) streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToList();
-        List<JsonElement> Of(string type) => streams.Where(s => s.GetProperty("codec_type").GetString() == type).ToList();
+        List<JsonElement> Of(string type) => streams.Where(s => s.TryGetProperty("codec_type",out var streamType) && streamType.GetString() == type).ToList();
         static string Tag(JsonElement s, string name) => s.TryGetProperty("tags", out var t) && t.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
         static bool Flag(JsonElement s, string name) => s.TryGetProperty("disposition", out var d) && d.TryGetProperty(name, out var v) && v.GetInt32() == 1;
         // what a track weighs: mkvmerge's average (BPS, the HD part of DTS-HD / TrueHD included), else ffprobe's (for DTS-HD often the core alone)
@@ -182,10 +182,13 @@ public static partial class BluRay
         var packing = Tag(v, "stereo_mode") + (v.TryGetProperty("side_data_list", out var sides) ? string.Join(' ', sides.EnumerateArray().Select(d => d.TryGetProperty("type", out var t) ? t.ToString() : "")) : "");
         var stereo = Ssif(file) != null ? "mvc" : packing.Contains("left") || packing.Contains("side by side") ? "sbs" : packing.Contains("top") || packing.Contains("bottom") ? "tab" : "";
         var dual = false;
+        int maxCll = 0;
         if (VideoField("codec_name") == "hevc")
         {
             // Elementary HEVC and some containers have no DOVI record; the first access units carry the RPU.
             var frame = Tools.Run(Tools.Find("ffprobe.exe"), ["-v", "error", "-of", "json", "-select_streams", "v:0", "-read_intervals", "%+#8", "-show_frames", file]);
+            var peak = Regex.Match(frame, @"""max_content""\s*:\s*(\d+)");
+            if (peak.Success && int.TryParse(peak.Groups[1].Value, out var nits) && nits is >0 and <=10000) maxCll = nits;
             dual = frame.Contains("\"el_spatial_resampling_filter_flag\": 1");
             if (frame.Contains("\"Dolby Vision RPU Data\"") && frame.Contains("\"vdr_rpu_profile\": 0"))
                 dvProfile = 5;
@@ -215,7 +218,7 @@ public static partial class BluRay
             Chapters: marks.Any(c => c.At > 0) ? [.. marks.Select(c => c.At)] : null,
             ChapterNames: marks.Any(c => c.At > 0) && marks.Any(c => c.Name.Length > 0) ? [.. marks.Select(c => c.Name.Length > 0 ? c.Name : null)] : null,
             Rotated: v.TryGetProperty("side_data_list", out var turns) && turns.EnumerateArray().Any(d => d.TryGetProperty("rotation", out var deg) && deg.TryGetDouble(out var a) && Math.Abs(a) % 360 != 0),
-            FrameRate: string.Join("/", r), Interlaced: VideoField("field_order") is "tt" or "bb" or "tb" or "bt");
+            FrameRate: string.Join("/", r), MaxCll: maxCll, Interlaced: VideoField("field_order") is "tt" or "bb" or "tb" or "bt");
     }
 
     static int Pid(string? id) => id is { Length: > 2 } && id.StartsWith("0x") && int.TryParse(id.AsSpan(2), NumberStyles.HexNumber, Inv, out var n) ? n : -1;
@@ -273,6 +276,10 @@ public static partial class BluRay
         if (introSource != null) RequireSupportedDolbyBase(introSource, intro!.DisplayName);
         if (job.Menu is { Loop: true } menu && menu.LoopFile is { Length: > 0 } backdrop && File.Exists(backdrop))
             RequireSupportedDolbyBase(Probe(backdrop), Path.GetFileName(backdrop));
+        PlaybackRoute.Validate(job.Menu,!job.HdmvMenu,
+            job.Titles.Select((t,i)=>t.ChapterList(sources[i].Duration,job.ChapterMinutes)).ToList(),
+            job.Titles.Select((t,i)=>t.KeptAudio(sources[i]).Count).ToList(),
+            job.Titles.Select((t,i)=>t.KeptSubtitles(sources[i]).Count).ToList());
         Preflight.FromSources(job.Uhd ? "uhd" : "bd", intro == null ? job.Titles : [.. job.Titles, intro],
             job.Encode ?? new(), job.CapacityGB, job.Menu, intro == null ? sources : [.. sources, introSource!]).RequireReady();
         // Before wiping the previous disc or running hours of encoding: verify the output drive can hold the output + peak working files.
@@ -435,6 +442,7 @@ public static partial class BluRay
                 { ChapterNames = series ? null : job.Titles[0].ChapterNames(sources[0].Duration, job.ChapterMinutes) };
             var menuDir = Path.Combine(work, "menu");
             var menuPages = MenuBuilder.Build(job.Menu, content);
+            if (job.Menu.FreePages.Contains("root")) menuPages = MenuBuilder.Reachable(menuPages);
             if (MenuBuilder.TracksLeftOut(menuPages, content) is { } leftOut) log(leftOut);
             foreach (var unsafeLine in SafeArea.Warnings(menuPages, job.Menu)) log(unsafeLine);
             var subtitleTracks = muxed.Select(m =>
@@ -505,7 +513,7 @@ public static partial class BluRay
                 log: log, loopReturnMark: moving ? Mpls.MenuLoopReturnMark : -1,
                 titleEnds: job.Titles.Select((title, index) => (MoviePlaylist + index, title.EndAction)),
                 hdrGraphicsNits: job.Uhd ? job.Menu.HdrGraphicsNits : 0,
-                pageLoops: pageLoops);
+                pageLoops: pageLoops, marks: muxed.Select(m=>m.ChapterTimes).ToList());
             AddMenu(job, menuDir, intro != null, log);
         }
         else if (muxed[0].DefaultSubtitle > 0 || intro != null)
@@ -635,8 +643,8 @@ public static partial class BluRay
     /// for 71/33/26, where Hable gave 57/27/23, a film 15-20 % too dark). Empty for an SDR source. A picture wider than <paramref name="maxWidth"/>
     /// (a 4K film for a 1080p disc) is made smaller first: the conversion, in floating point, then has a quarter of the pixels.
     /// </summary>
-    public static string ToSdr(string hdr, int width = 0, int height = 0, int maxWidth = 0) => hdr == "SDR" ? ""
-        : (maxWidth > 0 && width > maxWidth ? $"scale={maxWidth}:{(int)Math.Round(height * (double)maxWidth / width / 2) * 2}," : "") + $"zscale=tin={(hdr == "HLG" ? "arib-std-b67" : "smpte2084")}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+    public static string ToSdr(string hdr, int width = 0, int height = 0, int maxWidth = 0, int maxCll = 0) => hdr == "SDR" ? ""
+        : (maxWidth > 0 && width > maxWidth ? $"scale={maxWidth}:{(int)Math.Round(height * (double)maxWidth / width / 2) * 2}," : "") + $"zscale=tin={(hdr == "HLG" ? "arib-std-b67" : "smpte2084")}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0{(maxCll is >0 and <=10000 && hdr != "HLG" ? ":peak=" + (maxCll/100d).ToString(Inv) : "")},zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
     /// <summary>A standard-definition picture (BT.601 colours) put on an HD disc, which a player decodes as BT.709: the colours are converted, else reds turn orange.</summary>
     static string X265Colors(string hdr) => hdr switch { "HDR10" or "HDR10+" or "Dolby Vision" => "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1", "HLG" => "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc", _ => "colorprim=bt709:transfer=bt709:colormatrix=bt709" };
@@ -698,7 +706,7 @@ public static partial class BluRay
         })).Sum();
 
     /// <summary>Longest moving menu: a whole song (Bright's is 3 min 57), its picture fits a BD-25 beside the film (5 min of 4K = 1.5 GB).</summary>
-    internal const int MaxLoopSeconds = 300;
+    public const int MaxLoopSeconds = 13 * 3600; // 32-bit presentation clock at 90 kHz
 
     const int SilentMenuLoopSeconds = 10;
 

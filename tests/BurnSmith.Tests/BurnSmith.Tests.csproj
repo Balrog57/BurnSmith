@@ -22,4 +22,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../PsdSample.cs" />
+  </ItemGroup>
 </Project>

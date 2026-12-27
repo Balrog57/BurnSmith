@@ -49,7 +49,7 @@ public static class HdmvMenu
     }
 
     /// <summary>Builds a native HDMV in-mux Interactive Graphics pop-up bar for a movie playlist (Resume, Main Menu, quick audio/subtitle toggles).</summary>
-    internal static string BuildPopupIgs(BluRayJob job, int playlist, int audioCount, int subCount, string tsMuxerFps, string work)
+    internal static string BuildPopupIgs(BluRayJob job, int playlist, int audioCount, int subCount, int chapters, string tsMuxerFps, string work)
     {
         var menu = job.Menu!;
         var (_, videoH) = BluRay.VideoSize(job);
@@ -74,6 +74,23 @@ public static class HdmvMenu
                     labels.Add(($"Sous-titre {s}", [Nav.Set(Subtitle, s), Nav.SelectStreams(subtitle: s), Nav.PopupOff()]));
             }
         }
+        var custom=pop.Actions(playlist,chapters,audioCount,subCount);
+        if(custom.Count>0)
+        {
+            labels.Clear();
+            foreach(var (label,a) in custom)
+            {
+                List<byte[]> commands=a.Kind switch
+                {
+                    "chapter"=>[Nav.PopupOff(),Nav.LinkMark(a.Mark)],
+                    "menu"=>[Nav.PopupOff(),Nav.JumpTitle(0)],
+                    "audio"=>[Nav.Set(Audio,a.Mark),Nav.SelectStreams(audio:a.Mark),Nav.PopupOff()],
+                    "sub"=>[Nav.Set(Subtitle,a.Mark),Nav.SelectStreams(subtitle:a.Mark),Nav.PopupOff()],
+                    _=>[Nav.PopupOff()]
+                };
+                labels.Add((label,commands));
+            }
+        }
         if (labels.Count == 0)
             labels.Add((string.IsNullOrWhiteSpace(menu.ResumeLabel) ? "Reprendre" : menu.ResumeLabel, [Nav.PopupOff()]));
 
@@ -83,6 +100,7 @@ public static class HdmvMenu
         var btnW = vertical ? Px(Math.Clamp(pop.ButtonWidth, 160, 420))
             : Math.Clamp((planeW - Px(160)) / Math.Max(1, labels.Count) - Px(16), Px(140), Px(Math.Clamp(pop.ButtonWidth, 160, 460)));
         var gap = Px(14);
+        if(vertical) btnH=Math.Min(btnH,(planeH-Px(80)-(labels.Count-1)*gap)/labels.Count);
         var shade = (byte)Math.Clamp((int)Math.Round(menu.PopupShade * 2.55), 80, 235);
         var nits = job.Uhd ? menu.HdrGraphicsNits : 0;
 
@@ -98,8 +116,8 @@ public static class HdmvMenu
                 {
                     var id = i + 1;
                     var y = startY + i * (btnH + gap);
-                    var normal = MakePopupButton(labels[i].Text, btnW, btnH, shade, false, menu.Font, menu.Accent, nits);
-                    var selected = MakePopupButton(labels[i].Text, btnW, btnH, Math.Min((byte)245, (byte)(shade + 35)), true, menu.Font, menu.Accent, nits);
+                    var normal = MakePopupButton(labels[i].Text, btnW, btnH, shade, false, menu.Font, pop.FocusColor is { Length: > 0 } ? pop.FocusColor : menu.Accent, nits, pop.Fill);
+                    var selected = MakePopupButton(labels[i].Text, btnW, btnH, Math.Min((byte)245, (byte)(shade + 35)), true, menu.Font, pop.FocusColor is { Length: > 0 } ? pop.FocusColor : menu.Accent, nits, pop.Fill);
                     var up = i > 0 ? id - 1 : labels.Count;
                     var down = i < labels.Count - 1 ? id + 1 : 1;
                     list.Add(new IgButton(id, x, y, btnW, btnH, selected, normal, up, down, id, id, labels[i].Commands));
@@ -114,8 +132,8 @@ public static class HdmvMenu
                 {
                     var id = i + 1;
                     var x = startX + i * (btnW + gap);
-                    var normal = MakePopupButton(labels[i].Text, btnW, btnH, shade, false, menu.Font, menu.Accent, nits);
-                    var selected = MakePopupButton(labels[i].Text, btnW, btnH, Math.Min((byte)245, (byte)(shade + 35)), true, menu.Font, menu.Accent, nits);
+                    var normal = MakePopupButton(labels[i].Text, btnW, btnH, shade, false, menu.Font, pop.FocusColor is { Length: > 0 } ? pop.FocusColor : menu.Accent, nits, pop.Fill);
+                    var selected = MakePopupButton(labels[i].Text, btnW, btnH, Math.Min((byte)245, (byte)(shade + 35)), true, menu.Font, pop.FocusColor is { Length: > 0 } ? pop.FocusColor : menu.Accent, nits, pop.Fill);
                     var left = i > 0 ? id - 1 : labels.Count;
                     var right = i < labels.Count - 1 ? id + 1 : 1;
                     list.Add(new IgButton(id, x, y, btnW, btnH, selected, normal, id, id, left, right, labels[i].Commands));
@@ -129,9 +147,9 @@ public static class HdmvMenu
         return igsPath;
     }
 
-    static uint[] MakePopupButton(string text, int w, int h, byte alpha, bool focused, string font, string accent, int hdrNits)
+    static uint[] MakePopupButton(string text, int w, int h, byte alpha, bool focused, string font, string accent, int hdrNits, string fill)
     {
-        var argb = MenuRenderer.PopupButtonPixels(text, w, h, alpha, focused, font, accent);
+        var argb = MenuRenderer.PopupButtonPixels(text, w, h, alpha, focused, font, accent, fill);
         return hdrNits > 0 ? ScaleArgbForHdr(argb, hdrNits) : argb;
     }
 
@@ -213,7 +231,7 @@ public static class HdmvMenu
                 var dSpec = spec.ToDesign(menu);
                 var (_, loopSrc, _, loopInput) = BluRay.LoopSource(dSpec, job.Titles[0], seconds);
                 (fps, declared) = BluRay.DiscRate(BluRay.Fps(job, loopSrc), videoH);
-                var tone = !job.Uhd && BluRay.ToSdr(loopSrc.Hdr, loopSrc.Width, loopSrc.Height, videoW) is { Length: > 0 } sdr ? sdr + "," : "";
+                var tone = !job.Uhd && BluRay.ToSdr(loopSrc.Hdr, loopSrc.Width, loopSrc.Height, videoW, loopSrc.MaxCll) is { Length: > 0 } sdr ? sdr + "," : "";
                 args.AddRange(loopInput);
                 args.AddRange(["-loop", "1", "-framerate", fps, "-i", picture]);
                 if (music != null) args.AddRange(["-i", music]);
@@ -277,7 +295,7 @@ public static class HdmvMenu
             Nav.JumpTitle(play.StartAtFirstTitle ? 1 : 0),
         ];
         // Top Menu: the page of the register, again when its music ends, on the button that was selected
-        List<byte[]> topMenu = [Nav.PlayPlaylistIn(Page), Nav.CopyPlayer(Selected, 10), Nav.GoTo(0)];
+        var topMenu = PageLoop();
         var objects = new List<IReadOnlyList<byte[]>> { firstPlay, topMenu };
         for (var t = 1; t <= job.Titles.Count; t++)
         {
@@ -297,6 +315,8 @@ public static class HdmvMenu
             File.WriteAllBytes(Path.Combine(dir, "index.bdmv"), index);
         }
     }
+
+    public static List<byte[]> PageLoop() => [Nav.PlayPlaylistIn(Page), Nav.CopyPlayer(Selected, 10), Nav.GoTo(0)];
 
     /// <summary>The Top Menu object: the main page (then the page object, 1), on the button selected there, else on its first one.</summary>
     public static List<byte[]> TopMenuKey() =>
@@ -401,6 +421,8 @@ public static class HdmvMenu
                 // a page this disc does not have: the first one
                 _ => [Nav.Set(Selected, 0), Nav.Set(Page, playlists.GetValueOrDefault(a.Page ?? "", FirstPlaylist)), Nav.JumpObject(1)],
             };
+            if (b.PlaySubtitle is int sub) commands.Insert(0,Nav.Set(Subtitle,sub));
+            if (b.PlayAudio is int audio) commands.Insert(0,Nav.Set(Audio,audio));
             var (argb, x, y, w, h) = boxes[i];
             uint[]? actArgb = null;
             if (activated[i] is { } ab)

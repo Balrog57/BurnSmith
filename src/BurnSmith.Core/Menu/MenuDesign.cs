@@ -3,6 +3,7 @@
 /// <summary>What the user edits: the look of the menu pages. Plain data so it saves as a JSON template.</summary>
 public sealed class MenuDesign
 {
+    public string ChapterActions { get; set; } = "";
     public string Name { get; set; } = "Midnight";
     public override string ToString() => Name; // what a screen reader says for a list item
     string category = "";

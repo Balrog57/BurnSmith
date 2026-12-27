@@ -230,6 +230,22 @@ public sealed record DiscTitle(string Video, string? Name = null, IReadOnlyList<
                                IReadOnlyDictionary<int, double>? AudioVolume = null,
                                string? EndAction = null) // BD-J: "menu", "stop", "repeat", "next", or the disc's normal playback rules
 {
+    /// <summary>Validate the whole selection before changing any entry in the project.</summary>
+    public List<DiscTitle> ApplyTo(IReadOnlyList<(DiscTitle Title,double Duration)> targets,
+                                   bool volume,bool effects,bool cuts)
+    {
+        if (cuts && targets.Any(t => Start >= t.Duration || End > t.Duration || Clips?.Any(c => c.To > t.Duration) == true))
+            throw new InvalidDataException("La découpe dépasse la durée d’au moins une vidéo. Aucun changement.");
+        return targets.Select(t => t.Title with
+        {
+            Volume = volume ? Volume : t.Title.Volume,
+            Effects = effects ? Effects : t.Title.Effects,
+            Start = cuts ? Start : t.Title.Start,
+            End = cuts ? End : t.Title.End,
+            Clips = cuts ? Clips?.ToList() : t.Title.Clips
+        }).ToList();
+    }
+
     [System.Text.Json.Serialization.JsonIgnore] public string DisplayName => Name ?? Readable(Video).Name;
 
     /// <summary>

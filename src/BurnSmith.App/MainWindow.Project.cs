@@ -294,11 +294,13 @@ public partial class MainWindow
                 {
                     var transition = photos.Count < 2 ? null
                         : MediaMaker.TransitionOf(Prompt.Ask(this, "Transition entre les photos : fondu, glissement, volet, cercle, mélange ou aucune", "fondu") ?? "aucune");
+                    var motion=Prompt.Ask(this,"Mouvements par photo, séparés par des virgules (none, in, out, panoramique 1 à 16)", "none");
+                    if (motion==null) return videos;
                     var file = NextMade("Diaporama" + (madeNames.Values.Count(n => n.StartsWith("Diaporama")) is var k and > 0 ? $" {k + 1}" : ""));
                     var music = songs.ToList();
                     songs.Clear(); // the songs of a slideshow are its music, not titles
                     StatusText.Text = "Préparation du diaporama…";
-                    await Task.Run(() => MediaMaker.Slideshow(photos, each, music, file, Say, transition));
+                    await Task.Run(() => MediaMaker.Slideshow(photos, each, music, file, Say, transition, motion));
                     videos.Add(file);
                 }
                 else
@@ -339,6 +341,7 @@ public partial class MainWindow
 
     async Task AddVideos(IEnumerable<string> files)
     {
+        string? introPath=null;
         var list = new List<string>();
         foreach (var f in files)
         {
@@ -357,6 +360,7 @@ public partial class MainWindow
                     {
                         StatusText.Text = "Extraction de " + chosen.Name + "…";
                         var clip = await Task.Run(() => BluRay.ExtractDiscTitle(chosen));
+                        if (chosen.Intro && introPath==null && !titles.Any(t=>t.Intro)) introPath=clip;
                         discNames[clip] = chosen.Name;
                         list.Add(clip);
                     }
@@ -387,6 +391,7 @@ public partial class MainWindow
             {
                 var info = probed[path] = await Task.Run(() => BluRay.Probe(path));
                 var entry = new Entry(path, info) { Extra = ExternalSubtitle.Near(path), ChapterAt = info.Chapters, ChapterTitles = info.ChapterNames }; // the file's own chapters and their names, when it has some, instead of one every N minutes
+                if (path==introPath && !titles.Any(t=>t.Intro)) entry.Intro=true;
                 if (madeNames.TryGetValue(path, out var shown) || discNames.TryGetValue(path, out shown)) entry.Name = shown;
                 titles.Add(entry);
             }
@@ -528,6 +533,36 @@ public partial class MainWindow
         };
         intro.Click += (_, _) => SetIntro(entry, intro.IsChecked);
         menu.Items.Add(intro);
+        var batch=new MenuItem {Header="Appliquer des réglages à plusieurs vidéos…",IsEnabled=titles.Count>1};
+        batch.Click+=async (_,_)=>{
+            var box=new ListBox {SelectionMode=SelectionMode.Multiple,ItemsSource=titles,DisplayMemberPath="Shown",MinHeight=140,MaxHeight=360};
+            var volume=new CheckBox {Content="Volume",IsChecked=true};
+            var effects=new CheckBox {Content="Effets vidéo (remplace les effets actuels)"};
+            var trim=new CheckBox {Content="Découpe et passages (remplace les coupes actuelles)"};
+            var apply=new Button {Content="Appliquer aux vidéos sélectionnées"};
+            var stack=new StackPanel {Margin=new Thickness(16),Width=460};
+            foreach(var item in new FrameworkElement[]{box,volume,effects,trim,apply}) stack.Children.Add(item);
+            var dialog=new Window {Owner=this,Title="Reprendre les réglages de "+entry.Name,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+                Content=stack,SizeToContent=SizeToContent.WidthAndHeight};
+            apply.Click+=(_,_)=>dialog.DialogResult=true;
+            if(dialog.ShowDialog()!=true) return;
+            var selected=box.SelectedItems.Cast<Entry>().Where(t=>t!=entry).ToList();
+            List<DiscTitle> changes;
+            try
+            {
+                changes = entry.ToDisc().ApplyTo(selected.Select(t => (t.ToDisc(), t.Info.Duration)).ToList(),
+                    volume.IsChecked == true, effects.IsChecked == true, trim.IsChecked == true);
+            }
+            catch (InvalidDataException ex) { Warn(ex.Message); return; }
+            foreach (var (target, change) in selected.Zip(changes))
+            {
+                (target.Volume, target.Effects) = (change.Volume, change.Effects);
+                (target.Start, target.End, target.Clips) = (change.Start, change.End, change.Clips);
+                target.Refresh();
+            }
+            if(selected.Count>0) await Edited(selected[0]);
+        };
+        menu.Items.Add(batch);
         if (kind != "dvd" && !hdmvMenu && CompatCheck.IsChecked != true && !entry.Intro)
         {
             var ending = new MenuItem { Header = "À la fin du titre (BD-J)" };
@@ -577,7 +612,9 @@ public partial class MainWindow
             entry.Overview = text.Trim().Length > 0 ? text.Trim() : null;
         };
         menu.Items.Add(overview);
-        // SplitEntry / JoinWithNext are kept but out of the menu for now.
+        var join=new MenuItem {Header="Fusionner avec la vidéo suivante…", IsEnabled=titles.IndexOf(entry)<titles.Count-1};
+        join.Click+=async (_,_)=> await JoinWithNext(entry);
+        menu.Items.Add(join);
         menu.IsOpen = true;
     }
 
@@ -610,9 +647,13 @@ public partial class MainWindow
         var next = titles[i + 1];
         var why = entry.ToDisc().Trimmed || next.ToDisc().Trimmed ? "Retirez d'abord la coupe des deux vidéos."
             : entry.Bonus != next.Bonus || entry.Intro != next.Intro ? "Une vidéo du film, un bonus et la vidéo de début ne se fusionnent pas entre eux."
+            : entry.Extra.Count+next.Extra.Count+entry.AudioFiles.Count+next.AudioFiles.Count>0
+                ? "Retirez les pistes externes avant la fusion."
             : !MediaMaker.SameLayout(entry.Info, next.Info) ? "Les deux vidéos n'ont pas les mêmes flux (codec et profil, taille, cadence, pistes) : on ne peut pas les coller sans les réencoder."
             : null;
         if (why != null) { MessageBox.Show(this, why, "Fusionner", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (MessageBox.Show(this,"Créer un nouveau fichier et remplacer les deux lignes du projet ? Les réglages de lecture et les effets de la première vidéo seront utilisés pour les deux. Les chapitres seront recalculés. Les originaux sont conservés.",
+            "Fusionner",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
         StatusText.Text = "Fusion des deux vidéos…";
         making++;
         try
@@ -625,7 +666,11 @@ public partial class MainWindow
                 Name = entry.Name, Audio = [.. entry.Audio.Where(a => a < info.Audio.Count)], Subs = [.. entry.Subs.Where(s => s < info.Subtitles.Count)],
                 Volume = entry.Volume, Bonus = entry.Bonus, Intro = entry.Intro, DefaultAudio = entry.DefaultAudio, DefaultSub = entry.DefaultSub, TrackLanguage = new(entry.TrackLanguage), Effects = entry.Effects, // the join keeps both videos' (equal) streams
             };
-            if (entry.Extra.Count + next.Extra.Count > 0) Warn("Les fichiers de sous-titres ajoutés aux deux vidéos ne suivent pas la fusion.");
+            if (i>=titles.Count-1 || titles[i]!=entry || titles[i+1]!=next)
+                throw new InvalidOperationException("La liste des vidéos a changé pendant la fusion.");
+            joined.AudioVolume=new(entry.AudioVolume);
+            joined.AudioDelay=new(entry.AudioDelay);
+            joined.SubDelay=new(entry.SubDelay);
             titles[i] = joined;
             titles.Remove(next);
             AfterTitlesChanged();

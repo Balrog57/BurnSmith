@@ -151,7 +151,7 @@ public static partial class BluRay
                 var (file, probe, start, input) = LoopSource(menu, job.Titles[0], seconds);
                 src = probe;
                 (fps, declared) = DiscRate(Fps(job, src), h);
-                tone = !job.Uhd && ToSdr(src.Hdr, src.Width, src.Height, w) is { Length: > 0 } sdr ? sdr + "," : ""; // a moving menu taken from an HDR film; a 4K disc keeps its HDR, like the film
+                tone = !job.Uhd && ToSdr(src.Hdr, src.Width, src.Height, w, src.MaxCll) is { Length: > 0 } sdr ? sdr + "," : ""; // a moving menu taken from an HDR film; a 4K disc keeps its HDR, like the film
                 log($"menu: moving background ({playlistNumber}), {seconds}s from {Path.GetFileName(file)} at {start}s{(music != null ? " + music" : "")}");
                 if (input[0] == "-stream_loop") log("menu: the clip is shorter than the loop, it plays again from its start");
                 args.AddRange(input);
