@@ -174,6 +174,9 @@ static partial class Checks
                 var button=(Button)w.FindName("ModeButton");
                 Click(button);
                 Menu(button.ContextMenu,"DVD");
+                list.Items[0].GetType().GetProperty("ChapterAt")!.SetValue(list.Items[0],new double[]{0,2,4});
+                await Row(0,"Sous-titres","Tout garder");
+                Check(Title(0).Subtitles?.Count==1,"external subtitle selected");
             }
             Handle(w,dialog=>{
                 ((CheckBox)dialog.FindName("AllowConversionBox")).IsChecked=true;
@@ -219,6 +222,13 @@ static partial class Checks
             for(int i=0;i<1200 && (w.Working || !Directory.Exists(output));i++) await Task.Delay(250);
             var log=((TextBox)w.FindName("Log")).Text;
             Console.WriteLine(log);
+            if(mode=="dvd")
+            {
+                var pts=Tools.Run(Tools.Find("ffprobe.exe"),["-v","error","-select_streams","s:0","-show_entries","packet=pts_time","-of","csv=p=0",Path.Combine(output,"VIDEO_TS","VTS_01_1.VOB")])
+                    .Split('\n',StringSplitOptions.RemoveEmptyEntries).Where(x=>char.IsDigit(x[0]))
+                    .Select(x=>double.Parse(x.Split(',')[0],System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                Check(pts.Length==3 && Math.Abs(pts[1]-pts[0]-1)<.04 && Math.Abs(pts[2]-pts[0]-3)<.04,"DVD chapter subtitles");
+            }
             if(mode=="music") Check(BluRay.Probe(Path.Combine(output,"BDMV/STREAM/00099.m2ts")).Duration>=307,"long soundtrack");
             if(mode=="hdr") Check(BluRay.Probe(Title(0).Video).MaxCll==4000 && BluRay.Probe(Path.Combine(output,"BDMV/STREAM/00001.m2ts")).Hdr=="SDR","MaxCLL to SDR");
             if(mode=="gpu") Check(log.Contains("GPU: "),"NVENC retry");
