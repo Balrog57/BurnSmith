@@ -55,7 +55,9 @@ public sealed record Preflight(string Format, bool AllowConversion, List<TrackDe
                 Add("vidéo", 0, video, "conversion", "Le moteur DVD encode en MPEG-2 SD.");
             else if (BluRay.ConversionReason(job, t, s, rate) is not { } reason)
             {
-                if (s.Hdr == "Dolby Vision" && !s.DualLayer)
+                if (uhd && s is { Hdr: "Dolby Vision", DualLayer: false, DolbyVisionProfile: "8.1" } && t.Start == 0 && t.End == null)
+                    Add("vidéo", 0, video, "copie", "Base HDR10 originale, RPU converties en profil 7 MEL et vérifiées après multiplexage.");
+                else if (s.Hdr == "Dolby Vision" && !s.DualLayer)
                     Add("vidéo", 0, video, "conversion", "Base HDR10 seule, métadonnées Dolby Vision retirées.");
                 else if (s.Stereo == "mvc" && (uhd || t.End != null))
                     Add("vidéo", 0, video, "refus", "La coupe ou la sortie UHD ferait perdre la vue droite MVC.");

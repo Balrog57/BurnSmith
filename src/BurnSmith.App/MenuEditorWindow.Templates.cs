@@ -55,7 +55,7 @@ public partial class MenuEditorWindow
         var items = matches.Where(t => group == TemplateGroup.All || t.Group == group)
             .OrderBy(t => !t.Favorite)
             .ThenBy(t => recent.FindIndex(name => name.Equals(t.Entry.Label, StringComparison.OrdinalIgnoreCase)) is var index && index >= 0 ? index : int.MaxValue)
-            .ThenBy(t => t.Design.Name is not ("Film minimal" or "Série minimal"))
+            .ThenBy(t => t.Design.Name is not ("Film minimal" or "Série minimal" or "Horizon cuivre" or "Minuit électrique" or "Première" or "Festival"))
             .ToList();
         var selected = TemplateList.SelectedItem as GalleryTemplate;
         syncingTemplates = true;

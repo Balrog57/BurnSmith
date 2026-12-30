@@ -151,7 +151,9 @@ public static class Imapi
             fsi.UDFRevision = dvd ? 0x102 : 0x250;
             fsi.FreeMediaBlocks = 60_000_000; // its default is a CD's size; the real capacity is checked when burning
             fsi.VolumeName = label;
-            fsi.Root.AddTree(folder, false);
+            dynamic tree = fsi.Root;
+            try { tree.AddTree(folder, false); }
+            finally { Release(tree); }
             dynamic result = fsi.CreateResultImage();
             try
             {

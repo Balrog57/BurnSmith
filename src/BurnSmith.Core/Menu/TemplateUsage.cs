@@ -14,7 +14,7 @@ public static class TemplateUsage
     // first match wins; words are searched in the lower-case name (shortcut: names only, a template whose name says nothing lands in Original; tag templates if that grows)
     static readonly (string Usage, string[] Words)[] Map =
     [
-        ("Série", ["saison", "série", "series", "streaming", "originals", "vamp"]),
+        ("Série", ["minuit électrique", "saison", "série", "series", "streaming", "originals", "vamp"]),
         ("Film", ["movie", "cinéma", "cinema", "salle obscure", "rideau", "camera", "tube cathodique"]),
         ("Anniversaire", ["birthday", "cake", "balloon", "fête", "mothersday"]),
         ("Mariage", ["wedding", "mariage", "heart"]),
@@ -23,7 +23,7 @@ public static class TemplateUsage
         ("Voyage et nature", ["travel", "voyage", "holiday", "landscape", "natur","ocean", "sea of", "mountain", "montagne", "autumn", "tree", "forest",
                               "sun", "sky", "cloudy", "winter", "hiver", "snow", "frosty", "penguin", "bois"]),
         ("Sport", ["sport", "stade"]),
-        ("Musique et spectacle", ["concert", "synthwave"]),
+        ("Musique et spectacle", ["concert", "synthwave", "festival"]),
         ("École et travail", ["business", "education", "tableau noir"]),
     ];
 

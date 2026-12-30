@@ -9,7 +9,7 @@ namespace BurnSmith.Core;
 
 public static partial class BluRay
 {
-    static List<(string Name, byte[] Data)> JarFiles(string jar)
+    internal static List<(string Name, byte[] Data)> JarFiles(string jar)
     {
         var entries = new List<(string, byte[])>();
         using var z = ZipFile.OpenRead(jar);

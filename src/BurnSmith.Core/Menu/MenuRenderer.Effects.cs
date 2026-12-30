@@ -109,6 +109,12 @@ public static partial class MenuRenderer
         var m = MenuBuilder.FocusMargin;
         var box = b.Rect.Inflate(m);
         var whole = FocusBox(b);
+        if (b.DvdSelectImage == null && b.FocusImage == null && (d.HighlightStyle != "box" || d.ButtonStyle is "Frame" or "Glass" or "Outline"))
+        {
+            var pressed = d.Clone();
+            pressed.SelectionColor = "#FFFFFF";
+            return Focus(pressed,b,scale,label,written);
+        }
         var actPath = b.DvdSelectImage == null ? null : (ElementLibrary.Resolve(b.DvdSelectImage) ?? b.DvdSelectImage);
         return Encode(new PngBitmapEncoder(), whole.W, whole.H, dc =>
         {

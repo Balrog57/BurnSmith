@@ -48,7 +48,18 @@ public partial class App : Application
         if (e.Args.FirstOrDefault(a => a.StartsWith("design=")) is { } design && TemplateCatalog.Find(design[7..]) is { } start) main.UseDesign(start);
 
         Window window = main;
-        if (e.Args.FirstOrDefault(a => a == "editor" || a.StartsWith("editor=")) is { } editor)
+        if (e.Args.FirstOrDefault(a=>a.StartsWith("simiso=")) is string source)
+        {
+            var sim=main.CreateDiscWindow(new BurnSmith.Core.DiscMenu(source[7..]),true);
+            window=sim.Dialog;
+            OffScreen(window);
+            window.Show();
+            if(e.Args.FirstOrDefault(a=>a.StartsWith("remote=")) is string commands)
+                foreach(var key in commands[7..].Split(',')) sim.Key(key);
+            for(int i=0;i<300 && !sim.Ready();i++) await Task.Delay(100);
+            if(!sim.Ready()) { Shutdown(1); return; }
+        }
+        else if (e.Args.FirstOrDefault(a => a == "editor" || a.StartsWith("editor=")) is { } editor)
         {
             var win = main.CreateEditor(editor.Length > 7 ? TemplateCatalog.Find(editor[7..])?.Clone().French() : null); // in the application's words, as a project starts
             window = win;

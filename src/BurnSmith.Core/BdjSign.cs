@@ -68,11 +68,18 @@ public static class BdjSign
     /// </summary>
     public static List<string> Verify(string jar, byte[] discRoot, byte[] idBdmv)
     {
+        using var stream = File.OpenRead(jar);
+        return Verify(stream,jar,discRoot,idBdmv);
+    }
+
+    internal static List<string> Verify(Stream stream,string jar,byte[] discRoot,byte[] idBdmv)
+    {
         var shown = "JAR\\" + Path.GetFileName(jar);
         var problems = new List<string>();
         try
         {
-            using var z = ZipFile.OpenRead(jar);
+            using var z = new ZipArchive(stream,ZipArchiveMode.Read);
+            if (z.Entries.Sum(e => e.Length) > 256 << 20) throw new InvalidDataException("JAR trop volumineux.");
             byte[] Read(ZipArchiveEntry e) { using var s = e.Open(); using var m = new MemoryStream(); s.CopyTo(m); return m.ToArray(); }
             byte[] Meta(string name) => Read(z.GetEntry("META-INF/" + name) ?? throw new InvalidDataException("META-INF/" + name + " manque"));
             var (mf, sf, rsa) = (Meta("MANIFEST.MF"), Meta("SIG-BD00.SF"), Meta("SIG-BD00.RSA"));

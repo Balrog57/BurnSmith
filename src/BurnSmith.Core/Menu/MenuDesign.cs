@@ -125,7 +125,7 @@ public sealed class MenuDesign
     /// How the selected button is marked when the template brings no picture for it:
     /// "box" (an accent frame, BurnSmith's own), "underline" (a bar under the button), "textcolor" (the label in the accent colour, no frame).
     /// </summary>
-    public string HighlightStyle { get; set; } = "box";
+    public string HighlightStyle { get; set; } = "underline";
     /// <summary>
     /// Colour of the selected button when it differs from <see cref="Accent"/>; empty = the accent.
     /// A template that brings its own artwork for a button keeps that artwork.
@@ -182,7 +182,7 @@ public sealed class MenuDesign
     public string CardFill { get; set; } = "#111827";
     public string Glow { get; set; } = "#000000";
     /// <summary>Darkening laid over a background picture, in percent (keeps the text readable).</summary>
-    public int Dim { get; set; } = 35;
+    public int Dim { get; set; } = 12;
     /// <summary>
     /// Blur of the background picture (the design's, a page's own, or the film frame a template shows behind its page), 0 to 40 in pixels of the
     /// 1920x1080 page: a busy picture stops fighting the text written over it. A template's own artwork is never blurred.

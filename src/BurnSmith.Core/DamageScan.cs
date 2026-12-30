@@ -87,7 +87,7 @@ public static class DamageScan
             var clip = Kind(e) == 1 ? clips.GetValueOrDefault(Path.GetFileNameWithoutExtension(e.Name).ToUpperInvariant()) : null;
             if (clip != null) (f.Duration, f.Role, f.Playlist, f.PlaylistShift) = (clip.Duration, clip.Film ? "film" : null, clip.Playlist, clip.Shift);
             Scan(f, clip?.Start);
-            if (decode && Kind(e) != 0) { progress?.Invoke($"décodage de {e.Name} par ffmpeg"); Decode(f, true); }
+            if (decode && Kind(e) != 0) { progress?.Invoke($"décodage de {e.Name} par ffmpeg"); Decode(f, true, progress); }
             else if (decodeShort && Kind(e) != 0 && e.Size <= ShortClip) Decode(f, false); // a still or a menu clip: decoding it costs nothing
             found.Add(f);
         }
@@ -99,7 +99,7 @@ public static class DamageScan
         var others = clean.Count - streams.Count;
         if (clean.Count > 0)
             lines.Add("sains : " + (streams.Count > 8 ? $"{streams.Count} flux" : string.Join(", ", streams)) + (streams.Count > 0 && others > 0 ? " et " : "") + (others > 0 ? $"{others} autres fichiers" : ""));
-        var bad = found.Count(f => f.Damaged);
+        var bad = found.Count(f => f.Damaged || decode && (f.DecodeFailed != null || f.DecodeErrors.Count > 0));
         var took = clock.Elapsed.TotalMinutes >= 1 ? $"{(int)clock.Elapsed.TotalMinutes} min {clock.Elapsed.Seconds:00}" : $"{clock.Elapsed.TotalSeconds:0} s";
         lines.Add(bad == 0 ? $"aucun dommage : {found.Count} fichiers lus en {took}" : $"dommages : {bad} fichier{(bad > 1 ? "s" : "")} abîmé{(bad > 1 ? "s" : "")} sur {found.Count} (lus en {took})");
         return (lines, bad > 0);
@@ -399,7 +399,7 @@ public static class DamageScan
     // ---- ffmpeg
 
     /// <summary>ffmpeg decodes the stream; <paramref name="asked"/> false (a short clip decoded by default): ffmpeg missing or failing is not said.</summary>
-    static void Decode(Found f, bool asked)
+    static void Decode(Found f, bool asked, Action<string>? progress = null)
     {
         string exe;
         try { exe = Tools.Find("ffmpeg.exe"); }
@@ -408,11 +408,20 @@ public static class DamageScan
         // shortcut: ffmpeg decodes the streams it picks (the main video and one audio), not every track; an error gets the time ffmpeg had written out then, a few seconds off
         foreach (var x in new[] { "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-stats_period", "0.2","-f", Kind(f.Entry) == 1 ? "mpegts" : "mpeg", "-i", "pipe:0", "-f", "null", "-" })
             psi.ArgumentList.Add(x);
+        if (asked)
+        {
+            // Hash elementary streams in the same read as the decode pass.
+            foreach (var arg in new[] { "-map","0:v?","-map","0:a?","-map","0:s?","-c","copy","-f","streamhash","-hash","sha256","pipe:1" })
+                psi.ArgumentList.Add(arg);
+        }
         using var p = new Process { StartInfo = psi };
         double now = 0;
         string? last = null;
         var nothing = false;
-        p.OutputDataReceived += (_, e) => { if (e.Data?.StartsWith("out_time_us=") == true && long.TryParse(e.Data[12..], out var us)) Volatile.Write(ref now, us / 1e6); };
+        var hashes = new List<string>();
+        p.OutputDataReceived += (_, e) => {
+            if (e.Data?.Contains("SHA256=") == true) hashes.Add(e.Data);
+            if (e.Data?.StartsWith("out_time_us=") == true && long.TryParse(e.Data[12..], out var us)) Volatile.Write(ref now, us / 1e6); };
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data?.Contains("does not contain any stream") == true) { nothing = true; return; } // no video or audio stream (a menu clip ffmpeg does not know)
@@ -437,6 +446,7 @@ public static class DamageScan
             if (asked && !nothing) f.DecodeFailed = $"ffmpeg sort avec le code {p.ExitCode} ({last})";
             f.DecodeErrors.Clear();
         }
+        foreach (var hash in hashes) progress?.Invoke($"{f.Entry.Name} · {hash}");
         f.Concealed.Sort();
         f.DecodeErrors.Sort();
     }

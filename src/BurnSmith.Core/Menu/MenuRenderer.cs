@@ -497,7 +497,7 @@ public static partial class MenuRenderer
     /// <summary>The selected state of a page's button, with the label the page writes over it.</summary>
     public static byte[] Focus(MenuDesign d, MenuPage p, MenuButton b, double scale = 1)
     {
-        var written = p.Ops.OfType<Label>().FirstOrDefault(l => l.Rect == b.Rect);
+        var written = p.Ops.Select(o => o is StyledOp so ? so.Inner : o).OfType<Label>().FirstOrDefault(l => l.Rect == b.Rect);
         return Focus(d, b, scale, written?.Value, written);
     }
 
@@ -507,7 +507,7 @@ public static partial class MenuRenderer
         var box = b.Rect.Inflate(m);
         var whole = FocusBox(b);
         var ink = b.GroupInk ?? d.SelectionInk;
-        var style = label == null ? "box" : d.HighlightStyle;
+        var style = label == null && d.HighlightStyle is "textcolor" or "glow" ? "underline" : d.HighlightStyle;
         return Encode(new PngBitmapEncoder(), whole.W, whole.H, dc =>
         {
             if (b.FocusTexts != null)
@@ -530,8 +530,24 @@ public static partial class MenuRenderer
                 case "underline": // a bar under the button, as an underline
                     dc.DrawRectangle(new SolidColorBrush(Col(ink, Math.Max(0.15, d.SelectionOpacity / 100.0))), null, new Rect(m, box.H - 12, b.Rect.W, 8));
                     break;
-                case "textcolor": // no frame: the label is redrawn in the accent colour (the text-colour style)
-                    DrawLabel(dc, d, (written ?? new Label(label!, b.Rect, Math.Clamp(b.Rect.H / 3, 20, 54), true)) with { Rect = new Box(m, m, b.Rect.W, b.Rect.H) }, Col(ink));
+                case "background":
+                    dc.DrawRoundedRectangle(new SolidColorBrush(Col(ink,Math.Clamp(d.SelectionOpacity,0,100)/100.0)),null,
+                        new Rect(m,m,b.Rect.W,b.Rect.H),12,12);
+                    break;
+                case "glow":
+                case "textcolor":
+                    var text = (written ?? new Label(label!, b.Rect, Math.Clamp(b.Rect.H / 3,20,54),true))
+                        with { Rect = new Box(m,m,b.Rect.W,b.Rect.H) };
+                    if (style == "glow")
+                    {
+                        for (var i=0; i<16; i++)
+                        {
+                            dc.PushTransform(new TranslateTransform(3*Math.Cos(i*Math.PI/8),3*Math.Sin(i*Math.PI/8)));
+                            DrawLabel(dc,d,text,Col(ink,0.12));
+                            dc.Pop();
+                        }
+                    }
+                    DrawLabel(dc, d, text, Col(ink));
                     break;
                 default: // "box": the accent frame BurnSmith has always drawn; around a picture (no label) a bare frame, as DVDFab and Yuhan do, or the fill hides the thumbnail
                     var pen = new Pen(new SolidColorBrush(Col(ink)), 6);

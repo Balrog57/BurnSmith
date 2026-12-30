@@ -112,8 +112,7 @@
                   ToolTip="Ouvrir un projet enregistré : ses vidéos, leurs réglages, le menu et les options du disque (Ctrl+O)"/>
           <Button Style="{StaticResource IconBtn}" Content="&#xE74E;" Width="38" Height="36" FontSize="16" Click="OnSaveProject" AutomationProperties.Name="Enregistrer le projet"
                   ToolTip="Enregistrer le projet dans un fichier, pour le reprendre plus tard (Ctrl+S enregistre dans le même fichier)"/>
-          <Button x:Name="QueueButton" Style="{StaticResource IconBtn}" Content="&#xE8FD;" Width="38" Height="36" FontSize="16" Click="OnQueue" AutomationProperties.Name="File d'attente"
-                  ToolTip="File d'attente : plusieurs disques fabriqués l'un après l'autre, sans rester devant l'écran"/>
+          <Button x:Name="QueueButton" Content="Disques et collection ▾" Click="OnQueue" Margin="6,0,2,0" Padding="12,5"/>
           <TextBlock x:Name="QueueCount" VerticalAlignment="Top" Margin="-8,2,4,0" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" IsHitTestVisible="False"/>
           <Button x:Name="UndoButton" Style="{StaticResource IconBtn}" Content="&#xE7A7;" Width="38" Height="36" FontSize="16" IsEnabled="False" Click="OnUndo" AutomationProperties.Name="Annuler"
                   ToolTip="Annuler la dernière modification (Ctrl+Z)"/>
@@ -127,7 +126,7 @@
             </StackPanel>
           </Button>
           <Button x:Name="NavigationButton" Visibility="Collapsed" Click="OnDiscNavigation" Padding="10,8" Margin="0,0,8,0"
-                  Content="Navigation" ToolTip="Afficher dans le journal les parcours et les pistes du menu BD-J fabriqué."/>
+                  Content="Contrôle qualité" ToolTip="Structure, navigation et lecture des flux du disque."/>
         </StackPanel>
         <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="10" Background="{StaticResource PrimaryBrush}" VerticalAlignment="Center">
           <TextBlock Text="&#xE7C3;" FontFamily="{StaticResource Icons}" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>

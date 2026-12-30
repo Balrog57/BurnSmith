@@ -30,6 +30,7 @@ if (a.Count == 0 || a[0] is "-h" or "--help" or "help")
         ISO, gravure & outils :
           burnsmith drives | iso <dossier> <out.iso> [--label X] [--dvd] | burn <image.iso> <F:> [--speed N] [--no-verify] [--eject] [--erase]
           burnsmith verify <image.iso> <F:> | erase <F:> | play <dossier|iso> | probe <vidéo>
+          burnsmith quality <dossier|iso> [--deep|--full]
           burnsmith check-disc <dossier|iso> | check-navigation <dossier|iso> | scan-damage <dossier|iso>
           burnsmith slideshow|song|join ... | templates | preview <modèle> <out> | make-qualif-pack --out <dossier>
         """);
@@ -53,6 +54,7 @@ return a[0] switch
     "verify" => CliDisc.RunVerify(a),
     "play" => CliDisc.RunPlay(a),
     "check-play" => CliDisc.RunCheckPlay(),
+    "quality" when a.Count >= 2 => BurnSmith.Core.DiscQuality.Run(a[1], a.Contains("--full") ? 2 : a.Contains("--deep") ? 1 : 0, Console.WriteLine) ? 0 : 1,
     "check-disc" => CliDisc.RunCheckDisc(a),
     "check-navigation" => CliDisc.RunCheckNavigation(a),
     "scan-damage" => CliDisc.RunScanDamage(a),

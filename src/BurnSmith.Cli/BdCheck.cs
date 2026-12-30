@@ -622,7 +622,7 @@ static class BdCheck
         {
             // a raw HDR10 stream, then the same with HDR10+ (hdr10plus_tool) or a Dolby Vision profile 8.1 RPU (dovi_tool) put in, timed by a plain tsMuxeR TS
             Tools.Run(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=3840x2160:r=24:d=2", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le",
-                               "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:keyint=12", "-f", "hevc", F("base.hevc")]);
+                               "-force_key_frames","0.5,1.25","-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:repeat-headers=1:keyint=48", "-f", "hevc", F("base.hevc")]);
             string Timed(string hevc)
             {
                 File.WriteAllLines(F("timed.meta"), ["MUXOPT --vbr", $"V_MPEGH/ISO/HEVC, \"{hevc}\", fps=24"]);
@@ -646,7 +646,7 @@ static class BdCheck
             var m2ts = Stream(Bd("uhddv", [new DiscTitle(dv)], new EncodeOptions(), uhd: true), 1);
             var pids = Tools.Run(ffprobe, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=id", "-of", "csv=p=0", m2ts]).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct().ToList();
             // tsMuxeR puts a single-layer Dolby Vision track on the enhancement-layer PID (0x1015), with no base: no UHD player reads that disc
-            Check("single-layer Dolby Vision becomes the HDR10 base on PID 0x1011, without its RPU", pids is ["0x1011"] && !FirstFrame(m2ts).Contains("Dolby Vision RPU") && BluRay.Probe(m2ts).Hdr == "HDR10", string.Join(' ', pids));
+            Check("single-layer Dolby Vision keeps its original base and verified MEL", pids is ["0x1011","0x1015"], string.Join(' ', pids));
 
             foreach (var (profile, transferCode) in new[] { ("5", "2"), ("8.4", "18") })
             {

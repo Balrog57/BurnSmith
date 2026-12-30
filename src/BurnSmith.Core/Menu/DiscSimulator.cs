@@ -22,6 +22,9 @@ public sealed class DiscSimulator
     public string? FocusedButtonId { get; private set; }
     public int? PlayingTitle { get; private set; }
     public int PlayingChapter { get; private set; }
+    public Dictionary<(int Title,int Audio),int> ForcedTracks { get; } = new();
+    public int EffectiveSubtitle => SubtitleTrack != 0 ? SubtitleTrack :
+        ForcedTracks.GetValueOrDefault((PlayingTitle ?? 1,AudioTrack));
     public int AudioTrack { get; private set; } = 1;
     public int SubtitleTrack { get; private set; }
     public bool PopupOpen { get; private set; }
@@ -40,6 +43,12 @@ public sealed class DiscSimulator
         this.hasIntro = hasIntro;
         this.endActions = endActions ?? new Dictionary<int, string>();
         OpenPage(startPage, log: false);
+    }
+
+    public void Defaults(int audio,int sub)
+    {
+        AudioTrack = Math.Max(1,audio);
+        SubtitleTrack = Math.Max(0,sub);
     }
 
     public string StartDisc()
@@ -68,6 +77,11 @@ public sealed class DiscSimulator
         return Add($"[{mode}] Démarrage sur « {startPage} »{auto}.");
     }
 
+    public void FocusButton(string id)
+    {
+        if(CurrentPageId is string page && pages[page].Buttons.Any(b=>b.Id==id)) FocusedButtonId=id;
+    }
+
     public string Press(string key)
     {
         switch (key)
@@ -86,9 +100,16 @@ public sealed class DiscSimulator
                 if (PlayingTitle == null) return Add($"[{mode}] Pop-up : disponible uniquement pendant la lecture d'un titre.");
                 if (mode == "DVD") return Add("[DVD] Pas de menu pop-up en DVD-Video.");
                 PopupOpen = !PopupOpen;
+                if (PopupOpen && pages.ContainsKey($"pop{PlayingTitle}")) OpenPage($"pop{PlayingTitle}",false);
+                if (!PopupOpen) CurrentPageId = null;
                 return Add(PopupOpen
                     ? $"[{mode}] Pop-up ouvert sur le titre {PlayingTitle} (audio {AudioTrack}, sous-titre {SubLabel()})."
                     : $"[{mode}] Pop-up fermé, reprise du titre {PlayingTitle}.");
+            case "Back":
+                if (PopupOpen) return Press("Popup");
+                return Press("Menu");
+            case "Play":
+                return PlayingTitle != null ? ResumePlayback() : StartTitle(1,1,playback.PlayAll);
             case "End":
                 return OnTitleEnd();
             case "Up" or "Down" or "Left" or "Right":
@@ -179,6 +200,7 @@ public sealed class DiscSimulator
     string ResumePlayback()
     {
         PopupOpen = false;
+        if (PlayingTitle != null) CurrentPageId = null;
         return Add(PlayingTitle != null ? $"[{mode}] Reprise du titre {PlayingTitle}." : $"[{mode}] Aucune lecture en cours.");
     }
 

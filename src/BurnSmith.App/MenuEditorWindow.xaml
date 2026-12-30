@@ -396,6 +396,7 @@
                       <TextBlock Text="Fondu entre les pages BD-J (ms, 0 = aucun)" Style="{StaticResource Caption}"/>
                       <Slider Minimum="0" Maximum="500" TickFrequency="50" IsSnapToTickEnabled="True" Value="{Binding PageFadeMs}"/>
                       <TextBlock Text="Luminosité des graphismes en HDR (nits, 203 = standard)" Style="{StaticResource Caption}"/>
+                      <CheckBox x:Name="PreviewHdr" Content="Simuler la luminosité UHD dans l’aperçu"/>
                       <Slider Minimum="80" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding HdrGraphicsNits}"
                               ToolTip="Calibre la luminance des menus et du pop-up sur les téléviseurs HDR (203 nits = référence SDR-dans-HDR ITU-R BT.2408)."/>
                       <TextBlock Text="Titre du disque par langue, Blu-ray (ex. fra: Mon disque)" Style="{StaticResource Caption}" TextWrapping="Wrap"/>

@@ -382,7 +382,7 @@ public static partial class MenuBuilder
         {
             case "Text" or "Metal": return []; // Metal: no card, the letters themselves are drawn as steel (MenuRenderer.DrawLabel)
             case "Card": return [new Fill(r, d.CardFill, 0.92, radius)];
-            case "Frame": return [new Fill(r, d.Accent, 1, 0), new Fill(r.Inflate(-3), d.CardFill, 1, 0), new Fill(r.Inflate(-9), d.Accent, 1, 0), new Fill(r.Inflate(-12), d.CardFill, 1, 0)];
+            case "Frame": return [new Border(r, d.Accent, 3, 0)];
             case "Glass": return [new Fill(r.Inflate(3), d.Glow, 0.9, radius + 3), new Fill(r, d.CardFill, 0.85, radius)];
             case "Outline": return [new Fill(r, "#000000", 0.25, radius), new Border(r, d.TextColor, 3, radius)];
             case "Underline": return [new Fill(new Box(r.X + r.W / 6, r.Y + r.H - 5, r.W - r.W / 3, 4), d.Accent, 1, 2)];
@@ -717,9 +717,13 @@ public static partial class MenuBuilder
     {
         var pack = Pack(d);
         if (pack is { HasSetupLists: true } or { HasSetupPages: true }) return pack.Settings(d, c, activeAudio, activeSub, id);
-        const int colW = 680, rowH = 84, pitch = 100, top = 300;
+        const int colW = 680, top = 300;
         var audio = c.AudioNames.Count > 1 ? c.AudioNames : [];
         var subs = c.SubtitleNames;
+        var rows = Math.Max(audio.Count,subs.Count + 1);
+        var pitch = Math.Min(100,600/rows);
+        var rowH = Math.Min(84,pitch-2);
+        var textSize = Math.Min(44,Math.Max(12,rowH*2/3));
         var ops = pack?.SetupBackdrop(d, c.PreviewPicture) ?? []; // a template without audio / subtitle rows: its background, BurnSmith's rows
         // a template that places the page title or its Back button (a theme's ASLangTitleText / Return) has them used where it says
         ops.Add(new Label(d.SettingsLabel, pack?.SetupTitle ?? new Box(0, 60, W, 120), 80, true));
@@ -734,12 +738,12 @@ public static partial class MenuBuilder
             ops.Add(new Label(header, new Box(x, 200, colW, 70), 46, true)); // centred like the rows under it
             var ids = new List<string>();
             // rows as wide as the column's longest name: the active-track dot, left of the row, then sits by the words, not 200 px away
-            var w = Math.Min(colW, (int)Math.Ceiling(names.Max(n => MenuRenderer.TextWidth(d, n, 44, true))) + 40);
+            var w = Math.Min(colW, (int)Math.Ceiling(names.Max(n => MenuRenderer.TextWidth(d, n, textSize, true))) + 40);
             for (var i = 0; i < names.Count; i++)
             {
                 var number = numbers?[i] ?? firstNumber + i;
                 var box = new Box(x + (colW - w) / 2, top + i * pitch, w, rowH);
-                ops.AddRange(Button(d, box, names[i], 44));
+                ops.AddRange(Button(d, box, names[i], textSize));
                 if (active == number) ops.Add(new Fill(new Box(box.X - MarkerSize - MarkerGap, box.Y + (rowH - MarkerSize) / 2, MarkerSize, MarkerSize), d.Accent, 1, MarkerSize / 2));
                 var bid = idPrefix + number;
                 ids.Add(bid);

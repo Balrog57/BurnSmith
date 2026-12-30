@@ -95,7 +95,7 @@ public partial class MenuEditorWindow : Window
         FontBox.ItemsSource = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Order().ToList();
         StyleBox.ItemsSource = ElementLibrary.ButtonStyles.Select(b => new { b.Label, b.Value }).ToList();
         LanguageBox.ItemsSource = new[] { new { Label = "Français", Value = "fr" }, new { Label = "Anglais", Value = "en" } };
-        HlBox.ItemsSource = new[] { new { Value = "box", Label = "Cadre (comme avant)" }, new { Value = "underline", Label = "Soulignement" }, new { Value = "textcolor", Label = "Texte en couleur" } };
+        HlBox.ItemsSource = new[] { new { Value = "box", Label = "Cadre simple" }, new { Value = "glow", Label = "Halo du texte" }, new { Value = "background", Label = "Fond coloré" }, new { Value = "underline", Label = "Soulignement" }, new { Value = "textcolor", Label = "Texte en couleur" } };
         CursorPresetBox.ItemsSource = new[]
         {
             new { Value = "none", Label = "Aucun" },
@@ -502,8 +502,10 @@ public partial class MenuEditorWindow : Window
     }
 
     /// <summary>The page picture and one focus/activated frame per button. Call it on an STA thread (see <see cref="MenuRenderer.Sta{T}"/>).</summary>
-    static PageImages DrawPage(MenuDesign d, MenuPage p, bool dvdPreview = false)
+    static PageImages DrawPage(MenuDesign d, MenuPage p, bool dvdPreview = false, bool hdr = false)
     {
+        byte[] Calibrate(byte[] bytes,bool jpeg = false) => hdr && !dvdPreview && d.HdrGraphicsNits is > 0 and < 400
+            ? MenuRenderer.ScaleImageForHdr(bytes,d.HdrGraphicsNits,jpeg) : bytes;
         var popup = p.Id.StartsWith("pop", StringComparison.Ordinal);
         if (popup)
         {
@@ -523,12 +525,12 @@ public partial class MenuEditorWindow : Window
                 focusBytes = MenuRenderer.QuantizeDvdSpu(focusBytes, d.SelectionInk);
                 actBytes = MenuRenderer.QuantizeDvdSpu(actBytes, "#FFFFFF");
             }
-            focus[b.Id] = Decode(focusBytes);
-            activated[b.Id] = Decode(actBytes);
+            focus[b.Id] = Decode(Calibrate(focusBytes));
+            activated[b.Id] = Decode(Calibrate(actBytes));
         }
         var overlay = popup || d.MediaFor(p.Id).Loop == true
-            ? Decode(MenuRenderer.Overlay(d, p)) : null;
-        return new PageImages(Decode(MenuRenderer.Background(d, p)), overlay, focus, activated);
+            ? Decode(Calibrate(MenuRenderer.Overlay(d, p))) : null;
+        return new PageImages(Decode(Calibrate(MenuRenderer.Background(d, p),true)), overlay, focus, activated);
     }
 
     string PageName(string id) => PageName(working, id);
@@ -550,6 +552,7 @@ public partial class MenuEditorWindow : Window
         Remember();
         var d = working.Clone();
         var mine = ++version;
+        var hdrPreview = PreviewHdr.IsChecked == true;
         var wanted = current?.Id ?? "root";
         var (audio, sub, facts) = (audioSel, subSel, content with { PlainFocus = DvdPreview });
         try
@@ -561,7 +564,7 @@ public partial class MenuEditorWindow : Window
                     if (built.FindIndex(p => p.Id == id) is >= 0 and var at) built[at] = SettingsPreview(d, facts, id, audio, sub);
                 if (CanPreviewPopup && d.Popup) built.AddRange(MenuBuilder.Popup(d, facts, facts.PopupTitles, audio, sub));
                 var shown = built.FirstOrDefault(p => p.Id == wanted) ?? built[0];
-                return (built, shown, DrawPage(d, shown, DvdPreview));
+                return (built, shown, DrawPage(d, shown, DvdPreview,hdrPreview));
             }));
             if (mine != version) return; // a newer edit is already rendering
             shot = new Shot(d, facts, pages);

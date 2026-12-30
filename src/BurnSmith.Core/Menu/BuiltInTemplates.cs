@@ -25,6 +25,10 @@ public static class BuiltInTemplates
         T("Tube cathodique", 2, 2, true, "Glass", false, "#0A0F14", "#FF2E88", "Courier New", "#D7FFE9", "#121A22", "#2BFF88", 0.065, 0.08, 0.023, 0.105, 0.105, 18),
         T("Papier", 4, 2, false, "Text", true, "#FAFAF7", "#4B5563", "Segoe UI", "#0F172A", "#F1F5F9", "#FFFFFF", 0.045, 0.065, 0.017, 0.10, 0.09, 0),
         Metal(),
+        Cinema("Horizon cuivre", "01_Cinéma/Salle obscure", 3, 2, "Arial Black", "#FFC063", "#FFF2C9", "underline"),
+        Cinema("Première", "01_Cinéma/Rideau rouge", 2, 2, "Georgia", "#FFD683", "#FFF0D7", "glow"),
+        Cinema("Minuit électrique", "01_Cinéma/Salle obscure", 4, 2, "Bahnschrift", "#41EAF2", "#DBFAFF", "textcolor"),
+        Cinema("Festival", "02_Fête/Confettis", 3, 2, "Segoe UI Black", "#FFCA45", "#FFFFFF", "glow"),
         // one per theme of BurnSmith's own backgrounds: the picture, a button style, a font and colours that go with it
         H("Rideau rouge", "01_Cinéma/Rideau rouge", 3, 2, "Brackets", "#F2C14E", "Georgia", "#FFF4DC", "#2A0508", 30),
         H("Salle obscure", "01_Cinéma/Salle obscure", 4, 2, "Band", "#9CC3FF", "Segoe UI", "#FFFFFF", "#0E1422", 25),
@@ -72,6 +76,19 @@ public static class BuiltInTemplates
     /// glow, the chosen button underlined, no preview picture. The main page keeps its picture or its moving menu untouched in the middle and
     /// fades to black behind the title, at the top, and behind the buttons, at the bottom; the scene and settings pages are darkened as a whole.
     /// </summary>
+    static MenuDesign Cinema(string name, string picture, int cols, int rows, string font, string accent, string ink, string highlight)
+    {
+        var d = H(name,picture,cols,rows,"Text",accent,font,ink,"#090D16",0);
+        d.HighlightStyle = highlight;
+        d.SelectionOpacity = 95;
+        d.ShowPreview = false;
+        d.HdrGraphicsNits = 400;
+        foreach (var page in new[] { "root", "scenes", "settings", "bonus" })
+            d.Elements.Add(new MenuElement { Kind="image", Page=page, X=0,Y=630,W=1920,H=450,
+                Image=Fade(0,0.28,0.72),Behind=true,OfLook=true });
+        return d;
+    }
+
     static MenuDesign Metal()
     {
         var d = T("Métal", 3, 2, true, "Metal", false, "#05070B", "#FF5A1F", "Arial Black", "#F2F2F2", "#0B0F16", "#FF5A1F", 0.08, 0.09, 0.03, 0.13, 0.10, 0);

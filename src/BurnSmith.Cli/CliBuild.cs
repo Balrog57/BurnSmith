@@ -9,7 +9,7 @@ namespace BurnSmith.Cli;
 /// <summary>Disc authoring CLI commands: bd, dvd, project, volumes and queue.</summary>
 internal static class CliBuild
 {
-    internal static string? Opt(List<string> a, string name) => a.IndexOf(name) is var i and >= 0 && i + 1 < a.Count ? a[i + 1] : null;
+    internal static string? Opt(List<string> a, string name) => a.IndexOf(name) is var i and >= 0 && i + 1 < a.Count && !a[i+1].StartsWith("--") ? a[i + 1] : null;
     internal static IEnumerable<string> OptAll(List<string> a, string name) { for (var i = 0; i + 1 < a.Count; i++) if (a[i] == name) yield return a[i + 1]; }
     internal static List<int>? Numbers(List<string> a, string name) => Opt(a, name)?.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList();
 

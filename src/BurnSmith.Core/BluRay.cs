@@ -166,7 +166,8 @@ public static partial class BluRay
             s.TryGetProperty("bits_per_raw_sample", out var raw) && int.TryParse(raw.GetString(), out var bits) && bits > 0 ? bits : s.TryGetProperty("bits_per_sample", out var held) && held.TryGetInt32(out var size) ? size : 0,
             Profile: s.TryGetProperty("profile", out var profile) ? profile.GetString() ?? "" : "",
             DiscEac3: Codec(s) == "eac3" && DiscDolbyDigitalPlus.Probe(file, i))).ToList();
-        var subs = Of("subtitle").Select((s, i) => new SubtitleTrack(i, Codec(s), Lang(s), Tag(s, "title"), Flag(s, "forced"))).ToList();
+        var subs = Of("subtitle").Select((s, i) => new SubtitleTrack(i, Codec(s), Lang(s), Tag(s, "title"), Flag(s, "forced") ||
+            System.Text.RegularExpressions.Regex.IsMatch(Tag(s,"title"),@"\b(forced|forcés?)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))).ToList();
         if (!doc.RootElement.GetProperty("format").TryGetProperty("duration", out var duration)) // a picture has a video stream but no length
             throw new InvalidDataException("no duration: not a video file");
         var r = v.GetProperty("r_frame_rate").GetString()!.Split('/');
@@ -255,6 +256,9 @@ public static partial class BluRay
 
     public static void Build(BluRayJob job, Action<string>? log = null)
     {
+        DiscQuality.Title(job.Label);
+        DiscQuality.Title(job.Menu?.Title ?? job.Label);
+        if (job.Menu != null) foreach (var entry in job.Menu.LanguageTitles()) DiscQuality.Title(entry.Item2);
         if (job.Avchd && !Path.GetFileName(Path.TrimEndingDirectorySeparator(job.OutDir)).Equals("AVCHD", StringComparison.OrdinalIgnoreCase))
         {
             Build(job with { OutDir = Path.Combine(job.OutDir, "AVCHD") }, log);
@@ -405,6 +409,12 @@ public static partial class BluRay
         var byLanguage = job.Menu?.LanguageTitles() ?? [];
         if (!byLanguage.Any(t => t.Lang == "eng")) Bdmt("eng", job.Menu?.Title ?? job.Label);
         foreach (var (lang, name) in byLanguage) Bdmt(lang, name);
+        foreach (var path in Directory.GetFiles(metaDir,"bdmt_*.xml"))
+        {
+            var language = Path.GetFileNameWithoutExtension(path)[5..];
+            using var xml = File.OpenRead(path);
+            DiscQuality.Metadata(xml, byLanguage.FirstOrDefault(x => x.Lang == language).Item2 ?? job.Menu?.Title ?? job.Label);
+        }
 
         if (job.Menu != null)
         {
@@ -759,9 +769,10 @@ public static partial class BluRay
         // copied files already hold their sound, and a copy does not overshoot like an encoder: the disc's real size (the profiles' sizes are GiB: a BD-50 is 46.5), 1 % kept for the file system
         // an .mkv or .mp4 grows by about 5 % once it is a transport stream (192-byte packets that carry 184): a 24.3 GB film would be said to fit a BD-25 and then be refused
         var asStream = job.Titles.All(t => Path.GetExtension(t.Video).ToLowerInvariant() is ".m2ts" or ".mts" or ".ts" or ".ssif") ? asIs : asIs * 1.05;
-        if (asStream + MenuBytes(job) <= job.CapacityGB * (1 << 30) * 0.99 && copied)
+        if (asStream + MenuBytes(job) <= job.CapacityGB * (1 << 30) * 0.99 && (copied ||
+            job.Titles.Select((t,i) => CopiesVideo(job,t,sources[i],0)).Any(c => c)))
         {
-            log($"fit disc: the source ({asIs / 1e9:0.0} GB) fits as it is");
+            log($"fit disc: source {asIs / 1e9:0.0} GB, copie des vidéos compatibles");
             return 0;
         }
         var kbps = (int)Math.Clamp(room * 8 / seconds / 1000 * 0.94, 2000, top);

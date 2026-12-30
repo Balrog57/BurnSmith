@@ -14,18 +14,18 @@ internal static class DiscPreviewMedia
     const int Width = 640, Height = 360, Fps = 25;
     static readonly WaveFormat Stereo = new(48000, 16, 2);
 
-    internal sealed record Video(string File, double Start, string Hdr, bool Loop = false);
-    internal sealed record Audio(string File, double Start, int Index, string Filter, bool Loop = false);
+    internal sealed record Video(string File, double Start, string Hdr, bool Loop = false, int? SubtitlePid=null);
+    internal sealed record Audio(string File, double Start, int Index, string Filter, bool Loop = false, int? Pid=null);
 
     internal static async Task Play(Video? video, Audio? audio, double duration, Action<BitmapSource, double, bool> frame,
         Action<string> audioError, CancellationToken token)
     {
         using var picture = video == null ? null : Start(Input(video.File, video.Start, video.Loop),
-            ["-map", "0:v:0", "-an", "-vf", PictureFilter(video.Hdr), "-c:v", "rawvideo", "-threads", "1",
+            [.. PictureArgs(video), "-an", "-c:v", "rawvideo", "-threads", "1",
              "-pix_fmt", "bgr24", "-f", "rawvideo", "pipe:1"], duration, token);
         using var sound = audio == null ? null : Start(Input(audio.File, audio.Start, audio.Loop),
-            ["-map", $"0:a:{audio.Index}", "-vn", "-af",
-             string.Join(",", new[] { "aresample=48000:async=1:first_pts=0", audio.Filter, "apad" }.Where(f => f.Length > 0)),
+            ["-map", audio.Pid is int pid ? $"0:i:{pid}" : $"0:a:{audio.Index}", "-vn", "-af",
+             string.Join(",", new[] { audio.Pid!=null ? "aresample=48000:async=1" : "aresample=48000:async=1:first_pts=0", audio.Filter, "apad" }.Where(f => f.Length > 0)),
              "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"], duration, token);
         using var device = sound == null ? null : new WaveOut { BufferMilliseconds = 60 };
         var image = picture == null ? null : new WriteableBitmap(Width, Height, 96, 96, PixelFormats.Bgr24, null);
@@ -90,6 +90,14 @@ internal static class DiscPreviewMedia
         }
     }
 
+    static string[] PictureArgs(Video video)
+    {
+        var filter=PictureFilter(video.Hdr);
+        return video.SubtitlePid is int pid
+            ? ["-filter_complex_threads","1","-filter_complex",$"[0:v:0]{filter}[base];[0:i:{pid}]scale={Width}:{Height}[sub];[base][sub]overlay=eof_action=pass[out]","-map","[out]"]
+            : ["-map","0:v:0","-vf",filter];
+    }
+
     static string PictureFilter(string hdr)
     {
         var fit = BluRay.Fit(Width, Height);
@@ -98,7 +106,9 @@ internal static class DiscPreviewMedia
     }
 
     static string[] Input(string file, double start, bool loop) =>
-        [.. loop ? new[] { "-stream_loop", "-1" } : Array.Empty<string>(), "-ss", Number(start), "-i", file];
+        file.StartsWith("subfile,") || file.StartsWith("concat:subfile,")
+            ? ["-copyts","-i",file,"-ss",Number(start)]
+            : [.. loop ? new[] { "-stream_loop", "-1" } : Array.Empty<string>(), "-ss", Number(start), "-i", file];
 
     static string Number(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 

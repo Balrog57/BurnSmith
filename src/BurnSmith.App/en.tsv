@@ -1425,3 +1425,7 @@ Boutons personnalisés du pop-up	Custom pop-up buttons
 Film=resume;Scène=chapter:2;VF=audio:1;Sans ST=sub:0;Accueil=menu	Film=resume;Scene=chapter:2;Audio=audio:1;Off=sub:0;Home=menu
 Importer le rendu composite PSD…	Import merged PSD artwork…
 Importer un menu HDMV animé…	Import animated HDMV menu…
+Contrôle qualité	Quality check
+Structure, navigation et lecture des flux du disque.	Disc structure, navigation and playback checks.
+Simuler la luminosité UHD dans l’aperçu	Simulate UHD brightness in the preview
+Disques et collection ▾	Discs and collection ▾

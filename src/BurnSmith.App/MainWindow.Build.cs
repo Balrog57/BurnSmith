@@ -344,7 +344,7 @@ public partial class MainWindow
     /// Runs one long job off the UI thread with its progress bar (indeterminate until the job reports a value) and a log line per step.
     /// Returns false when it failed or was cancelled.
     /// </summary>
-    async Task<bool> Work(string what, Action<Action<string>, IProgress<double>, CancellationToken> job, bool canCancel = true)
+    async Task<bool> Work(string what, Action<Action<string>, IProgress<double>, CancellationToken> job, bool canCancel = true, bool preflight = false)
     {
         busy = true;
         StartButton.IsEnabled = BurnButton.IsEnabled = EraseButton.IsEnabled = false;
@@ -394,8 +394,8 @@ public partial class MainWindow
             cancel = null;
             RefreshDrives();
             var step = what.TrimEnd('…');
-            if (ended != "cancelled") Notify.Ended(this, "BurnSmith", Loc.T(ended == "done" ? $"Terminé : {step}" : $"Arrêté sur une erreur : {step}"), ended == "failed");
-            if (ended != "cancelled" && ShutdownCheck.IsChecked == true) ShutDown();
+            if (!preflight && ended != "cancelled") Notify.Ended(this, "BurnSmith", Loc.T(ended == "done" ? $"Terminé : {step}" : $"Arrêté sur une erreur : {step}"), ended == "failed");
+            if (!preflight && ended == "done" && ShutdownCheck.IsChecked == true) ShutDown();
             if (closeAfterWork) Close();
         }
     }
@@ -590,9 +590,7 @@ public partial class MainWindow
         NavigationButton.IsEnabled = false;
         try
         {
-            var (trace, problems) = await Task.Run(() => DiscCheck.Navigation(disc));
-            foreach (var line in trace) Append(line);
-            foreach (var problem in problems) Append(problem);
+            await QualityWindow(disc);
         }
         catch (Exception ex) { Warn("Impossible de lire la navigation : " + ex.Message); }
         finally { NavigationButton.IsEnabled = true; }
@@ -664,6 +662,17 @@ public partial class MainWindow
     void OnQueue(object s, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (Button)s, Placement = PlacementMode.Bottom, FontFamily = FontFamily };
+        void Tool(string label, Action action)
+        {
+            var item = new MenuItem { Header = label, IsEnabled = !busy };
+            item.Click += (_,_) => action();
+            menu.Items.Add(item);
+        }
+        Tool("Ajouter un dossier de films ou de séries…", AddCollection);
+        Tool("Galerie de la collection…", CollectionGallery);
+        Tool("Vérifier une ISO…", () => OpenImage(false));
+        Tool("Simuler ou modifier un menu BD-J…", () => OpenImage(true));
+        menu.Items.Add(new Separator());
         var current = new MenuItem { Header = "Ajouter ce disque à la file", IsEnabled = titles.Count > 0 };
         current.Click += (_, _) => QueueCurrent();
         menu.Items.Add(current);
@@ -772,8 +781,15 @@ public partial class MainWindow
                 try
                 {
                     var problems = item.Disc.Build(null, item.Disc.Trial, log, token, progress);
+                    if (problems.Count == 0 && item.Disc.CollectionFolder != null)
+                        CollectionBatch.Publish(item.Disc,log);
                     log(problems.Count == 0 ? $"« {item.Name} » : vérification du disque, aucune anomalie." : $"« {item.Name} » : " + string.Join(" ; ", problems));
-                    if (problems.Count == 0) done.Add(item); else failed.Add(item.Name);
+                    if (problems.Count == 0)
+                    {
+                        done.Add(item);
+                        Dispatcher.Invoke(() => { queue.Remove(item); ShowQueue(); });
+                    }
+                    else failed.Add(item.Name);
                 }
                 // one disc that fails must not lose the night for the others
                 catch (Exception ex) when (ex is not OperationCanceledException) { failed.Add(item.Name); log($"ERREUR, « {item.Name} » : {ex.Message}"); }

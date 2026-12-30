@@ -14,7 +14,7 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
                              string? Output = null, double CapacityGB = 0, string? Out = null, bool Iso = false, int Trial = 0,
                              bool HdmvMenu = false, // Blu-ray: the menu as native HDMV navigation instead of the BD-J program (see Core.HdmvMenu)
                              bool MaxCompat = false, // « Compatibilité maximale »: see Compatible
-                             bool Avchd = false) // dedicated AVCHD (USB / SD) folder layout
+                             bool Avchd = false, string? CollectionFolder = null) // dedicated AVCHD (USB / SD) folder layout
 {
     public const string Extension = ".burnsmith";
 
@@ -235,7 +235,8 @@ public sealed record Project(string Kind = "bd", IReadOnlyList<DiscTitle>? Title
         var (usable, list, menu) = Disc(trial);
         if (Warning(Kind, usable) is { } warning) log(warning);
         if (Kind != "dvd") log(Ps5Note);
-        var label = Label is { Length: > 0 } ? Label : "BURNSMITH";
+        if (Label != null) DiscQuality.Title(Label);
+        var label = Label ?? "BURNSMITH";
         if (trial > 0) log($"trial disc: {trial} s of each video, in {dir}");
         if (Kind == "dvd") Dvd.Build(new DvdJob(list, dir, menu, ChapterMinutes, usable, Encode ?? new(), Playback, Subtitles), log, cancel, progress);
         else BluRay.Build(new BluRayJob(list, dir, menu, Kind == "uhd", label, ChapterMinutes, Encode ?? new(), usable, Playback, Subtitles, HdmvMenu, Avchd), log, cancel, progress);

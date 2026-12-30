@@ -37,6 +37,16 @@ public static partial class BluRay
             EncodeCache.Prepare(prepared, settings, inputs, () => Prepare(job, title, src, audio, prepared, kbps, log, noVideo: mvc), log);
         }
         PrepareSubtitles(job, title, src, [.. subs.Where(x => x.Track.Index >= 0)], log);
+        foreach (var (track,file) in subs.Where(x => x.Track.Index >= 0 && x.Track.Forced))
+        {
+            var count = DiscQuality.Visible(file,track.IsPicture,src.Duration);
+            log($"{title.DisplayName} · {track.Name} : {count} événements forcés visibles.");
+            if (count == 0)
+            {
+                log($"warning: {title.DisplayName} · {track.Name} vide ou transparente, association automatique désactivée.");
+                File.WriteAllBytes(file, []);
+            }
+        }
         // a subtitle with nothing to show in the part kept is an empty file, which tsMuxeR cannot take
         Blanks(subs, lined != null, file => new FileInfo(file).Length == 0, job.Uhd ? (1920, 1080) : SourceSize(job, src), log);
         foreach (var (s, file) in subs.Where(x => x.Track.IsPgs && x.Track.File != null))
@@ -112,7 +122,7 @@ public static partial class BluRay
             {
                 UhdCutTiming.EndLayer(el);
                 lines.Add($"V_MPEGH/ISO/HEVC, \"{el}\", fps={fps}");
-                log($"{title.DisplayName}: Dolby Vision kept (re-encoded, profile 7 MEL)");
+                log($"{title.DisplayName}: Dolby Vision kept (profile 7 MEL)");
             }
         }
         var tsTrack = 0;
@@ -190,6 +200,11 @@ public static partial class BluRay
         if (job.Uhd)
         {
             var clip = Path.Combine(dest, "BDMV", "STREAM", $"{playlist:00000}.m2ts");
+            var rpu = Path.ChangeExtension(prepared, ".rpu.bin");
+            if (File.Exists(Path.ChangeExtension(prepared, ".rpu.el.hevc")))
+                VerifyLayer(clip, File.Exists(rpu+".fit.bin") ? rpu+".fit.bin" : rpu,src.Fps);
+            else if (src is { Hdr: "Dolby Vision", DualLayer: false, DolbyVisionProfile: "8.1" } && title.Start == 0 && title.End == null && CopiesVideo(job,title,src,kbps))
+                throw new InvalidDataException("Dolby Vision : couche MEL absente.");
             using var probe = JsonDocument.Parse(Tools.Run(Tools.Find("ffprobe.exe"),
                 ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index,id,codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space", "-of", "json", clip]));
             var video = probe.RootElement.GetProperty("streams").EnumerateArray().FirstOrDefault();
@@ -564,7 +579,8 @@ public static partial class BluRay
         if (job.Uhd && videoOk && title.Start > 0) log($"{title.DisplayName}: 4K is not re-encoded, so the cut starts on the keyframe before {Timecode.Format(title.Start)}");
 
         // -ss / -t before -i cut the input itself: the video, the sound and the subtitle files written below all start and stop together
-        File.Delete(Path.ChangeExtension(output, ".rpu.bin")); // its presence tells MuxTitle to add the Dolby Vision layer
+        foreach (var ext in new[] { ".rpu.bin", ".rpu.bin.fit.bin", ".rpu.el.hevc" })
+            File.Delete(Path.ChangeExtension(output,ext));
         var args = new List<string> { "-y", "-v", "warning" };
         if (title.Start > 0) args.AddRange(["-ss", title.Start.ToString(Inv)]);
         var span = s.Duration + title.GapLength; // the part read: from the first clip's start to the last one's end
@@ -592,7 +608,12 @@ public static partial class BluRay
         if (videoOk && job.Uhd && s.Hdr == "Dolby Vision" && !s.DualLayer)
         {
             args.AddRange(["-bsf:v", "dovi_rpu=strip=1"]);
-            log($"{title.DisplayName}: Dolby Vision {s.DolbyVisionProfile} : copie de la base HDR10 vérifiée, métadonnées Dolby Vision retirées.");
+            if (s.DolbyVisionProfile == "8.1" && title.Start == 0 && title.End == null)
+            {
+                if (DolbyVisionRpu(title, s, DiscRate(Fps(job,s),h).Ffmpeg, Path.ChangeExtension(output, ".rpu.bin"), log) == null)
+                    throw new InvalidDataException("Dolby Vision : extraction RPU impossible.");
+            }
+            else log($"{title.DisplayName}: Dolby Vision {s.DolbyVisionProfile} : copie de la base HDR10 vérifiée, métadonnées Dolby Vision retirées.");
         }
         // effects are placed in the source's pixels: with some, the picture keeps its size until they are drawn
         var tone = job.Uhd ? "" : title.Effects is null or { IsEmpty: true } ? ToSdr(s.Hdr, s.Width, s.Height, w, s.MaxCll) : ToSdr(s.Hdr, maxCll: s.MaxCll);
@@ -658,6 +679,8 @@ public static partial class BluRay
             args.AddRange(kbps > 0 ? ["-b:v", kbps.ToString(Inv) + "k"] : ["-crf", Math.Clamp(enc.Crf, 10, 28).ToString(Inv)]);
             var plus = s.Hdr == "HDR10+" ? Hdr10Plus(title, s, rate, Path.ChangeExtension(output, ".hdr10plus.json"), log) : null;
             var dv = s.Hdr == "Dolby Vision" ? DolbyVisionRpu(title, s, rate, Path.ChangeExtension(output, ".rpu.bin"), log) : null;
+            if (dv != null && s.Width == w && s.Height < h && !s.Rotated && title.Effects is null or { IsEmpty:true })
+                SetLetterbox(dv,h-s.Height,log);
             args.AddRange(["-profile:v", "main10", "-dolbyvision", "0", "-x265-params", $"log-level=error:{colors}:uhd-bd=1:repeat-headers=1:aud=1:keyint=24:vbv-maxrate={maxrate}:vbv-bufsize={maxrate}"
                            + (plus != null ? $":dhdr10-info='{plus.Replace('\\', '/').Replace("'", @"'\''")}'" : "") + (dv != null ? ":" + FixedGop : "")]);
         }
@@ -755,7 +778,7 @@ public static partial class BluRay
                 File.Delete(AudioFile(output, j, "ac3"));
             }
         var rpu = Path.ChangeExtension(output, ".rpu.bin");
-        if (job.Uhd && File.Exists(rpu)) DolbyLayer(output, rpu, rate, title.End != null, log);
+        if (job.Uhd && File.Exists(rpu)) DolbyLayer(output, rpu, rate, title.End != null, log, videoOk);
     }
 
     static void PrepareSubtitles(BluRayJob job, DiscTitle title, SourceInfo s, List<(SubtitleTrack Track, string File)> subs, Action<string> log)
@@ -864,7 +887,7 @@ public static partial class BluRay
     /// The enhancement layer of a re-encoded Dolby Vision title: a black 1920x1080 HEVC with the base's frame count and structure (<see cref="FixedGop"/>),
     /// carrying the profile 7 MEL metadata. tsMuxeR puts it on its own PID next to the base. An unmatched layer is a build error.
     /// </summary>
-    static void DolbyLayer(string prepared, string rpu, string rate, bool cutEnd, Action<string> log)
+    static void DolbyLayer(string prepared, string rpu, string rate, bool cutEnd, Action<string> log, bool copied)
     {
         var frames = VideoPackets(prepared);
         var dovi = Tools.Find("dovi_tool.exe");
@@ -875,7 +898,8 @@ public static partial class BluRay
         var fitted = have > frames ? rpu + ".fit.bin" : rpu;
         var black = Path.ChangeExtension(rpu, ".el0.hevc");
         var el = Path.ChangeExtension(rpu, ".el.hevc");
-        Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-f", "lavfi", "-i", $"color=c=black:s=1920x1080:r={rate}", "-frames:v", frames.ToString(Inv),
+        if (copied) NeutralLayer(prepared, black, rate, frames);
+        else Tools.Run(Tools.Find("ffmpeg.exe"), ["-y", "-v", "error", "-f", "lavfi", "-i", $"color=c=black:s=1920x1080:r={rate}", "-frames:v", frames.ToString(Inv),
             "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-x265-params", $"log-level=error:{FixedGop}:repeat-headers=1:aud=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-f", "hevc", black], log);
         Tools.Run(dovi, ["inject-rpu", "-i", black, "--rpu-in", fitted, "-o", el], log);
         File.Delete(black);

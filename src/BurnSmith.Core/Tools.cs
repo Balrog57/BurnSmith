@@ -8,6 +8,22 @@ namespace BurnSmith.Core;
 /// <summary>Finds and runs the external authoring tools (ffmpeg, tsMuxeR, ...). No tool path is hardwired.</summary>
 public static class Tools
 {
+    /// <summary>Seek a little early on transport streams so the decoder gets a complete GOP.
+    /// JPEG needs full range even when the input explicitly declares studio swing.</summary>
+    public static void Thumbnail(string source,double time,string output,string filter,int quality=2)
+    {
+        static string Seconds(double value) => value.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+        var at=Math.Max(0,time);
+        var lead=Path.GetExtension(source).ToLowerInvariant() is ".ts" or ".m2ts" or ".mpg" or ".vob" ? Math.Min(at,10) : 0;
+        var args=new List<string>{"-y","-v","error"};
+        if(at>lead) args.AddRange(["-ss",Seconds(at-lead)]);
+        args.AddRange(["-i",source]);
+        if(lead>0) args.AddRange(["-ss",Seconds(lead)]);
+        args.AddRange(["-frames:v","1","-q:v",quality.ToString(),"-vf",filter+",format=yuvj420p","-color_range","pc","-update","1",output]);
+        Run(Find("ffmpeg.exe"),args);
+        if(SizeOf(output)==0) throw new InvalidOperationException("Aucune image décodée.");
+    }
+
     static readonly ConcurrentDictionary<string, string> cache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>As <see cref="SearchOption.AllDirectories"/> does, nothing skipped, except that a locked sub-folder does not end the search.</summary>

@@ -82,6 +82,11 @@ public static class DiscCheck
         }
         Stream? Open(string name) => entries.TryGetValue("BDMV\\" + name, out var e)
             ? new MemoryStream(Metadata(e, 128 << 20), writable: false) : null;
+        foreach (var e in entries.Values.Where(e => e.Name.StartsWith(@"BDMV\META\DL\bdmt_",StringComparison.OrdinalIgnoreCase) && e.Name.EndsWith(".xml",StringComparison.OrdinalIgnoreCase)))
+        {
+            using var xml = new MemoryStream(Metadata(e, 2 << 20));
+            try { DiscQuality.Metadata(xml); } catch (Exception ex) { problems.Add(e.Name + " : " + ex.Message); }
+        }
         var lists = entries.Values.Where(e => e.Name.StartsWith("BDMV\\PLAYLIST\\", StringComparison.OrdinalIgnoreCase)
             && Path.GetExtension(e.Name).Equals(".mpls", StringComparison.OrdinalIgnoreCase)).ToList();
         if (lists.Count == 0) problems.Add("aucune liste de lecture dans l'image Blu-ray");
@@ -96,7 +101,16 @@ public static class DiscCheck
         CheckClipTracks(clips, name => entries.TryGetValue("BDMV\\" + name, out var e) ? (e.Size, DamageScan.Open(e)) : null, problems);
         foreach (var name in entries.Keys.Where(n => n.StartsWith("BDMV\\JAR\\", StringComparison.OrdinalIgnoreCase)
             && Path.GetExtension(n).Equals(".jar", StringComparison.OrdinalIgnoreCase)))
+        {
             CheckMenuNavigation(name[5..], Open, problems);
+            if (entries.TryGetValue(@"CERTIFICATE\app.discroot.crt",out var cert)
+                && entries.TryGetValue(@"CERTIFICATE\id.bdmv",out var id))
+            {
+                using var jar = Open(name[5..])!;
+                problems.AddRange(BdjSign.Verify(jar,name,Metadata(cert,1<<20),Metadata(id,1<<20)));
+            }
+            else problems.Add("Certificat BD-J ou identifiant du disque absent.");
+        }
     }
 
 
@@ -459,6 +473,10 @@ public static class DiscCheck
 
     static void CheckBluRay(string bdmv, List<string> problems)
     {
+        var meta = Path.Combine(bdmv,"META","DL");
+        if (Directory.Exists(meta)) foreach (var path in Directory.GetFiles(meta,"bdmt_*.xml"))
+            try { using var xml = File.OpenRead(path); DiscQuality.Metadata(xml); }
+            catch (Exception ex) { problems.Add(path + " : " + ex.Message); }
         var isUhd = CheckBluRayIndex(bdmv, problems);
         foreach (var name in new[] { "index.bdmv", "MovieObject.bdmv" }) Same(Path.Combine(bdmv, name), Path.Combine(bdmv, "BACKUP", name), "BACKUP\\" + name, problems);
         var soundFile = Path.Combine(bdmv, "AUXDATA", "sound.bdmv");
